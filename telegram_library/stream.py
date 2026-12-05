@@ -124,6 +124,7 @@ async def stream(request: web.Request, *, db_path: Path, pool, counters) -> web.
                             await response.prepare(request)
                         await response.write(data)
                     remaining -= len(data)
+                    counters["bytes_sent"] = counters.get("bytes_sent", 0) + len(data)
         await response.write_eof()
     except Exception as exc:
         expected = (

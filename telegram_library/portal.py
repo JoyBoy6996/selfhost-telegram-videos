@@ -31,7 +31,10 @@ def create_portal(store, wizard=None, *, metadata=None):
     clients = OrderedDict()
     counters = Counter(incomplete_responses=0)
     external = {}
+    from telegram_library.monitor import Monitor
+    monitor = Monitor()
     started = time.monotonic()
+    catalogue_snapshot = None
     store.db.execute('CREATE TABLE IF NOT EXISTS playback_progress (media_id INTEGER PRIMARY KEY, position REAL NOT NULL, duration REAL NOT NULL, updated REAL NOT NULL)')
     store.db.commit()
 
@@ -320,14 +323,19 @@ def create_portal(store, wizard=None, *, metadata=None):
         from telegram_library.db import catalogue
         from telegram_library.grouping import group_rows
         disk = shutil.disk_usage(store.directory)
-        rows = await catalogue(wizard.db, limit=-1, playback=True) if wizard.state["step"] == "ready" else []
-        groups = group_rows(rows)
+        nonlocal catalogue_snapshot
+        now = time.monotonic()
+        if catalogue_snapshot is None or now - catalogue_snapshot[0] >= 60 or catalogue_snapshot[1] != wizard.state["step"]:
+            rows = await catalogue(wizard.db, limit=-1, playback=True) if wizard.state["step"] == "ready" else []
+            groups = group_rows(rows)
+            catalogue_snapshot = (now, wizard.state["step"], len(rows), sum(g["kind"] == "Movie" for g in groups), sum(g["kind"] == "Series" for g in groups))
+        _, _, files, movie_count, series_count = catalogue_snapshot
         stats = wizard.pool.stats() if wizard.pool else {}
         return result({"uptime": int(time.monotonic() - started),
                        "step": wizard.state["step"], "indexing": bool(wizard.job and not wizard.job.done()),
                        "scanned": wizard.scanned, "indexed": wizard.indexed,
-                       "files": len(rows), "movies": sum(g["kind"] == "Movie" for g in groups),
-                       "series": sum(g["kind"] == "Series" for g in groups),
+                       "files": files, "movies": movie_count, "series": series_count,
+                       "resources": monitor.sample(counters),
                        "storageFree": disk.free, "storageTotal": disk.total,
                        "externalLinks": sum(v[1] > time.monotonic() for v in external.values()),
                        "metrics": {**stats, **counters},
