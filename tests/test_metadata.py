@@ -88,3 +88,7 @@ def test_ambiguous_lookup_can_be_resolved_with_manual_override():
         assert metadata.session.calls[0]["i"] == "tt0133093"
         await metadata.close()
     asyncio.run(run())
+
+def test_release_prefix_cleanup():
+    assert identify("Movies4u_Dorothy_2026_1080p_NF_WEBDL.mkv")[1:3] == ("Dorothy", "2026")
+    assert identify("Thellakaagitham 2026 - 720p - WEB-DL - x264 - Telugu - DDP 5.mkv")[1:3] == ("Thellakaagitham", "2026")

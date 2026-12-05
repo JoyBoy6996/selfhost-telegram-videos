@@ -4,6 +4,7 @@ import asyncio
 from collections import OrderedDict
 from pathlib import Path
 import re
+import os
 import time
 from urllib.parse import urlsplit
 
@@ -23,10 +24,12 @@ def normalized(value):
 
 def identify(filename, override=None):
     name = Path(filename).stem.replace("_", " ").replace(".", " ")
+    name = re.sub(r"^\s*(?:movies4u|movierulz|ibomma|moviezwap|www\s+movies4u)\s*[- ]*", "", name, flags=re.I)
     explicit = IMDB.search(name)
     episode = EPISODE.search(name)
     name = name[:episode.start()] if episode else name
     name = RELEASE.split(name, maxsplit=1)[0]
+    name = IMDB.sub('', name)
     years = list(YEAR.finditer(name))
     year = years[-1] if years and years[-1].start() > 0 else None
     release_year = year.group() if year else ""
@@ -42,6 +45,7 @@ class ProviderUnavailable(Exception):
 class Metadata:
     def __init__(self, key, overrides=None):
         self.key = key
+        self.tmdb_token = os.getenv('TMDB_ACCESS_TOKEN', '').strip()
         self.overrides = overrides or {}
         self.cache = OrderedDict()
         self.pending = {}
@@ -72,7 +76,7 @@ class Metadata:
             self.retry_at = max(self.retry_at, time.monotonic() + 60)
             raise ProviderUnavailable from None
 
-    async def lookup(self, key):
+    async def omdb_lookup(self, key):
         async with self.slots:
             imdb_id, name, year, episode = key
             try:
@@ -116,9 +120,61 @@ class Metadata:
                     values.pop("poster")
             return values
 
+    async def tmdb_request(self, path, **params):
+        if self.session is None:
+            self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4))
+        async with self.session.get("https://api.themoviedb.org/3/" + path,
+                                    params=params, headers={"Authorization": "Bearer " + self.tmdb_token},
+                                    allow_redirects=False) as response:
+            if response.status != 200:
+                return {}
+            return await response.json()
+
+    async def tmdb_lookup(self, key):
+        imdb_id, name, year, episode = key
+        if imdb_id or not name or episode:
+            return {}
+        try:
+            async with self.slots:
+                params = {"query": name, "include_adult": "false"}
+                if year:
+                    params["year"] = year
+                result = await self.tmdb_request("search/movie", **params)
+                matches = [x for x in result.get("results", []) if
+                           normalized(x.get("title", "")) == normalized(name) or
+                           normalized(x.get("original_title", "")) == normalized(name)]
+                if year:
+                    matches = [x for x in matches if x.get("release_date", "").startswith(year)]
+                if len(matches) != 1:
+                    return {}
+                item = matches[0]
+                details = await self.tmdb_request("movie/" + str(int(item["id"])), append_to_response="credits")
+                item = {**item, **details}
+                values = {"title": item.get("title"), "year": item.get("release_date", "")[:4],
+                          "description": item.get("overview"),
+                          "genre": ", ".join(x["name"] for x in item.get("genres", [])),
+                          "runtime": str(item["runtime"]) + " min" if item.get("runtime") else "",
+                          "cast": ", ".join(x["name"] for x in item.get("credits", {}).get("cast", [])[:5]),
+                          "imdbId": item.get("imdb_id")}
+                for source, target, size in [("poster_path", "poster", "w500"), ("backdrop_path", "backdrop", "w1280")]:
+                    path = item.get(source)
+                    if isinstance(path, str) and re.fullmatch(r"/[A-Za-z0-9_.-]+", path):
+                        values[target] = "https://image.tmdb.org/t/p/" + size + path
+                return {k: v for k, v in values.items() if isinstance(v, str) and v}
+        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError):
+            return {}
+
+    async def lookup(self, key):
+        result = await self.tmdb_lookup(key) if self.tmdb_token else {}
+        if self.key:
+            imdb = result.get("imdbId")
+            other = await self.omdb_lookup((imdb, *key[1:]) if imdb else key)
+            return {**other, **result}
+        return result
+
     async def resolve(self, row):
         override = self.overrides.get(str(row["id"]))
-        if not self.key or (not override and not row["mime"].startswith("video/") and not row.get("playback_id")):
+        if not (self.key or self.tmdb_token) or (not override and not row["mime"].startswith("video/") and not row.get("playback_id")):
             return {}
         key = identify(row["title"], override)
         cached = self.cache.get(key)
@@ -126,7 +182,7 @@ class Metadata:
             self.cache.move_to_end(key)
             return cached[1]
         if key not in self.pending:
-            if len(self.pending) >= 24 or time.monotonic() < self.retry_at:
+            if len(self.pending) >= 24 or (not self.tmdb_token and time.monotonic() < self.retry_at):
                 return {}
             self.pending[key] = asyncio.create_task(self.fill(key))
         return await asyncio.shield(self.pending[key])

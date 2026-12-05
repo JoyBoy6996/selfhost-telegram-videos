@@ -1,3 +1,9 @@
+function cleanMovieTitle(value) {
+  const original=String(value||'');
+  let name=original.replace(/\.(mkv|mp4|avi|webm|mov|m4v)$/i,'').replace(/[_.]+/g,' ').replace(/^\s*(?:movies4u|movierulz|ibomma|moviezwap)\s*[- ]*/i,'');
+  name=name.split(/\b(?:19\d{2}|20\d{2}|\d{3,4}p|[48]k|web[ -]?dl|webrip|bluray|x26[45]|s\d{1,3}\s*e\d{1,4})\b/i)[0].trim().replace(/[-[(\s]+$/g,'');
+  return name||original;
+}
 const $ = selector => document.querySelector(selector);
 const video = $('video');
 const id = encodeURIComponent(location.pathname.split('/').pop());
@@ -13,7 +19,7 @@ async function titleData(suffix = '') {
 
 function showMetadata(row) {
   const metadata = row.metadata || {};
-  $('#title').textContent = metadata.title || row.title;
+  $('#title').textContent = metadata.title || cleanMovieTitle(row.title);
   document.title = $('#title').textContent + ' | Telegram Streaming';
   $('#meta').textContent = [metadata.year, metadata.genre, metadata.runtime,
     metadata.rating ? 'IMDb ★ ' + metadata.rating : ''].filter(Boolean).join(' · ');

@@ -1,3 +1,9 @@
+function cleanMovieTitle(value) {
+  const original=String(value||'');
+  let name=original.replace(/\.(mkv|mp4|avi|webm|mov|m4v)$/i,'').replace(/[_.]+/g,' ').replace(/^\s*(?:movies4u|movierulz|ibomma|moviezwap)\s*[- ]*/i,'');
+  name=name.split(/\b(?:19\d{2}|20\d{2}|\d{3,4}p|[48]k|web[ -]?dl|webrip|bluray|x26[45]|s\d{1,3}\s*e\d{1,4})\b/i)[0].trim().replace(/[-[(\s]+$/g,'');
+  return name||original;
+}
 const $ = selector => document.querySelector(selector);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rails = new Map();
@@ -154,10 +160,10 @@ async function detail(movie) {
     const {metadata = {}} = await api('/api/movie/' + encodeURIComponent(movie.id));
     if (active !== movie || !$('#detail').open) return;
     $('#detailTitle').textContent = metadata.title || movie.title;
-    $('#description').textContent = metadata.description || '';
+    $('#description').textContent = metadata.description || 'No description available for this title.';
     $('#detailMeta').textContent = [metadata.year, metadata.genre, metadata.runtime,
       metadata.rating ? 'IMDb ' + metadata.rating : ''].filter(Boolean).join(' · ');
-    if (safe(metadata.poster)) $('#detailArt').style.backgroundImage = imageLayer(metadata.poster);
+    if (safe(metadata.backdrop || metadata.poster)) $('#detailArt').style.backgroundImage = imageLayer(metadata.backdrop || metadata.poster);
     if (/^tt[0-9]{7,10}$/i.test(metadata.imdbId || '')) {
       imdb.href = 'https://www.imdb.com/title/' + metadata.imdbId + '/';
       imdb.hidden = false;
@@ -252,7 +258,7 @@ async function showFeature({transition = false} = {}) {
   $('#heroLabel').textContent = movie ? 'Featured' : 'Private cinema';
   $('#heroTitle').textContent = movie?.title || 'Telegram Streaming';
   description.hidden = true;
-  art.classList.remove('has-poster');
+  art.classList.remove('has-poster', 'has-backdrop');
   art.style.backgroundImage = movie ? imageLayer(movie.poster) : '';
   $('#heroPlay').hidden = $('#heroInfo').hidden = !movie;
   $('#featureControls').hidden = titles.length < 2;
@@ -276,7 +282,8 @@ async function showFeature({transition = false} = {}) {
       poster.onload = () => {
         if (request !== featureRequest) return;
         art.classList.add('has-poster');
-        art.style.backgroundImage = imageLayer(poster.src);
+        art.style.backgroundImage = imageLayer(safe(metadata.backdrop) || poster.src);
+        art.classList.toggle('has-backdrop', !!safe(metadata.backdrop));
         cover.style.backgroundImage = imageLayer(poster.src);
         cover.hidden = false;
         if (!reduced) cover.animate?.([{opacity: 0}, {opacity: 1}], {duration: 380, easing: 'ease-out'});
@@ -299,7 +306,7 @@ function adapt(row) {
   const series = /(?:^|[^a-z0-9])s[0-9]{1,3}[ ._-]*e[0-9]{1,4}(?![0-9])/i.test(row.title);
   return {
     id: row.id,
-    title: row.title,
+    title: cleanMovieTitle(row.title),
     type: video ? (series ? 'Series' : 'Movie') : 'File',
     poster: '/cinema/art/' + artwork[row.id % artwork.length] + '.svg',
     streamUrl: row.playback_id ? '/stream/' + encodeURIComponent(row.playback_id) : (video ? url : null),
