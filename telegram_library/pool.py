@@ -152,9 +152,8 @@ class Pool:
             raise self._busy(5)
         now = self._clock()
         eligible = [w for w in self._workers if not w.disabled and not w.active and w.retry_at <= now]
-        worker = next((w for w in eligible if w.peer is not None), None)
-        if worker is None:
-            worker = next(iter(eligible), None)
+        # Preserve round-robin recovery: an eligible worker must get its turn.
+        worker = next(iter(eligible), None)
         if worker is None:
             raise self._busy(5)
 
