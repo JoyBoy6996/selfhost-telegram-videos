@@ -96,3 +96,14 @@ def test_release_prefix_cleanup():
 def test_telegram_uploader_prefixes():
     assert identify("@TG_Movies4u_Dorothy_2026_1080p.mkv")[1] == "Dorothy"
     assert identify("@UHD123_Batman_2022_1080p.mkv")[1] == "Batman"
+
+
+def test_reported_filenames_and_conservative_matching():
+    from telegram_library.metadata import choose_match
+    assert identify("UHD123.Bahubali.2.2017 .1080p.Telugu.Part1.mkv")[1:3] == ("Bahubali 2", "2017")
+    assert identify("TG_Movies4u_Dorothy_2026 _1080p_NF_WEBDL_Telug")[1:3] == ("Dorothy", "2026")
+    good = {"title":"Baahubali 2: The Conclusion","release_date":"2017-04-28"}
+    bad = {"title":"Baahubali: The Beginning","release_date":"2015-07-10"}
+    assert choose_match([bad,good],"Bahubali 2","2017") == good
+    assert choose_match([good,dict(good)],"Bahubali 2","2017") is None
+    assert choose_match([bad],"Bahubali 2","2017") is None

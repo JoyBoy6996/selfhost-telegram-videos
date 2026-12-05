@@ -3,6 +3,9 @@
 import asyncio
 from collections import OrderedDict
 from pathlib import Path
+from difflib import SequenceMatcher
+import json
+import sqlite3
 import re
 import os
 import time
@@ -23,7 +26,7 @@ def normalized(value):
 
 
 def identify(filename, override=None):
-    name = Path(filename).stem.replace("_", " ").replace(".", " ")
+    name = re.sub(r"\.(?:mkv|mp4|avi|mov|webm|m4v|ts)$", "", filename, flags=re.I).replace("_", " ").replace(".", " ")
     name = re.sub(r"^\s*(?:(?:@\s*)?(?:tg\b|telegram\b|movies4u\b|movierulz\b|ibomma\b|moviezwap\b|uhd\d+\b|www\b)[\s@\-\[\]]*)+", "", name, flags=re.I)
     explicit = IMDB.search(name)
     episode = EPISODE.search(name)
@@ -34,8 +37,50 @@ def identify(filename, override=None):
     year = years[-1] if years and years[-1].start() > 0 else None
     release_year = year.group() if year else ""
     name = (name[:year.start()] if year else name).strip(" -[]()")
+    name = re.sub(r"\s+(?:part\s*\d+|telugu|tamil|hindi|malayalam|kannada|dual audio)$", "", name, flags=re.I).strip()
     return (override or (explicit.group().lower() if explicit else ""), name, release_year,
             (int(episode[1]), int(episode[2])) if episode else None)
+
+
+def title_score(query, candidate):
+    a, b = normalized(query), normalized(candidate)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    # Preserve sequel numbers; compare the main title before a subtitle.
+    head = normalized(re.split(r"[:–—]", candidate, maxsplit=1)[0])
+    def compact(value):
+        return re.sub(r"(.)\1+", r"\1", value.replace(" ", ""))
+    if re.findall(r"\d+", a) != re.findall(r"\d+", head):
+        return 0.0
+    if a == head or compact(a) == compact(head):
+        return 0.96
+    if len(a) < 7:
+        return 0.0
+    return 0.94 * SequenceMatcher(None, a, head).ratio()
+
+
+def choose_match(items, name, year, tv=False):
+    date = "first_air_date" if tv else "release_date"
+    fields = ("name", "original_name") if tv else ("title", "original_title")
+    ranked = []
+    for item in items:
+        actual = str(item.get(date) or "")[:4]
+        score = max(title_score(name, str(item.get(f) or "")) for f in fields)
+        if year:
+            if not actual.isdigit() or abs(int(actual)-int(year)) > 1:
+                continue
+            if actual != year:
+                if score != 1.0:
+                    continue
+                score -= 0.07
+        if score >= (0.90 if year else 0.96):
+            ranked.append((score, item))
+    ranked.sort(key=lambda x:x[0], reverse=True)
+    if not ranked or (len(ranked)>1 and ranked[0][0]-ranked[1][0]<0.045):
+        return None
+    return ranked[0][1]
 
 
 class ProviderUnavailable(Exception):
@@ -53,6 +98,12 @@ class Metadata:
         self.retry_at = 0
         self.session = None
         self.manual = {}
+        self.disk = None
+
+    def enable_cache(self, directory):
+        self.disk = sqlite3.connect(Path(directory) / "metadata-cache.db")
+        self.disk.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, expires REAL, data TEXT)")
+        self.disk.commit()
 
     async def request(self, **params):
         if time.monotonic() < self.retry_at:
@@ -149,30 +200,47 @@ class Metadata:
 
     async def tmdb_lookup(self, key):
         imdb_id, name, year, episode = key
-        if imdb_id or not name or episode:
+        if not imdb_id and not name:
             return {}
         try:
             async with self.slots:
-                params = {"query": name, "include_adult": "false"}
-                if year:
-                    params["year"] = year
-                result = await self.tmdb_request("search/movie", **params)
-                matches = [x for x in result.get("results", []) if
-                           normalized(x.get("title", "")) == normalized(name) or
-                           normalized(x.get("original_title", "")) == normalized(name)]
-                if year:
-                    matches = [x for x in matches if x.get("release_date", "").startswith(year)]
-                if len(matches) != 1:
-                    return {}
-                item = matches[0]
-                details = await self.tmdb_request("movie/" + str(int(item["id"])), append_to_response="credits")
+                tv = bool(episode)
+                if imdb_id:
+                    found = await self.tmdb_request("find/" + imdb_id, external_source="imdb_id")
+                    candidates = [(False,x) for x in found.get("movie_results", [])] + [(True,x) for x in found.get("tv_results", [])]
+                    if len(candidates) != 1:
+                        return {}
+                    tv, item = candidates[0]
+                else:
+                    kind = "tv" if tv else "movie"
+                    params = {"query": name, "include_adult": "false"}
+                    if year:
+                        params["first_air_date_year" if tv else "year"] = year
+                    result = await self.tmdb_request("search/" + kind, **params)
+                    item = choose_match(result.get("results", []), name, year, tv)
+                    if item is None:
+                        params.pop("year", None)
+                        params.pop("first_air_date_year", None)
+                        # Search shorter variants only with a year to constrain matches.
+                        queries = [name]
+                        if year and len(name.split()) > 1:
+                            queries.append(name.split()[0])
+                        candidates = {}
+                        for query in queries:
+                            result = await self.tmdb_request("search/" + kind, **{**params,"query":query})
+                            for candidate in result.get("results", []):
+                                candidates[candidate["id"]] = candidate
+                        item = choose_match(candidates.values(), name, year, tv)
+                    if item is None:
+                        return {}
+                details = await self.tmdb_request(("tv/" if tv else "movie/") + str(int(item["id"])), append_to_response="credits,external_ids")
                 item = {**item, **details}
-                values = {"title": item.get("title"), "year": item.get("release_date", "")[:4],
+                values = {"title": item.get("title") or item.get("name"), "year": (item.get("release_date") or item.get("first_air_date") or "")[:4],
                           "description": item.get("overview"),
                           "genre": ", ".join(x["name"] for x in item.get("genres", [])),
                           "runtime": str(item["runtime"]) + " min" if item.get("runtime") else "",
                           "cast": ", ".join(x["name"] for x in item.get("credits", {}).get("cast", [])[:5]),
-                          "imdbId": item.get("imdb_id")}
+                          "imdbId": item.get("imdb_id") or item.get("external_ids", {}).get("imdb_id")}
                 for source, target, size in [("poster_path", "poster", "w500"), ("backdrop_path", "backdrop", "w1280")]:
                     path = item.get(source)
                     if isinstance(path, str) and re.fullmatch(r"/[A-Za-z0-9_.-]+", path):
@@ -183,7 +251,7 @@ class Metadata:
 
     async def lookup(self, key):
         result = await self.tmdb_lookup(key) if self.tmdb_token else {}
-        if self.key:
+        if self.key and (not result.get("poster") or not result.get("description")):
             imdb = result.get("imdbId")
             other = await self.omdb_lookup((imdb, *key[1:]) if imdb else key)
             return {**other, **result}
@@ -198,8 +266,12 @@ class Metadata:
         if cached and cached[0] > time.monotonic():
             self.cache.move_to_end(key)
             return cached[1]
+        if self.disk is not None:
+            row = self.disk.execute("SELECT data FROM metadata WHERE key=? AND expires>?", (json.dumps(key), time.time())).fetchone()
+            if row:
+                return json.loads(row[0])
         if key not in self.pending:
-            if len(self.pending) >= 24 or (not self.tmdb_token and time.monotonic() < self.retry_at):
+            if len(self.pending) >= 256 or (not self.tmdb_token and time.monotonic() < self.retry_at):
                 return {}
             self.pending[key] = asyncio.create_task(self.fill(key))
         return await asyncio.shield(self.pending[key])
@@ -207,6 +279,10 @@ class Metadata:
     async def fill(self, key):
         try:
             data = await self.lookup(key)
+            if self.disk is not None and data.get("poster"):
+                with self.disk:
+                    self.disk.execute("DELETE FROM metadata WHERE expires<=?", (time.time(),))
+                    self.disk.execute("INSERT OR REPLACE INTO metadata VALUES (?,?,?)", (json.dumps(key), time.time()+86400, json.dumps(data)))
             self.cache[key] = (time.monotonic() + (3600 if data else 60), data)
             self.cache.move_to_end(key)
             if len(self.cache) > 512:
@@ -222,3 +298,6 @@ class Metadata:
         await asyncio.gather(*tasks, return_exceptions=True)
         if self.session:
             await self.session.close()
+        if self.disk is not None:
+            self.disk.close()
+            self.disk = None

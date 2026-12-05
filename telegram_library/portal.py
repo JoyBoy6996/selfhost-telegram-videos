@@ -20,6 +20,7 @@ COOKIE = "__Host-library"
 def create_portal(store, wizard=None, *, metadata=None):
     wizard = wizard or Wizard(store)
     metadata = metadata or Metadata(store.omdb_key, store.imdb_overrides)
+    metadata.enable_cache(store.directory)
     env_mode = getattr(store, 'env_mode', False)
     if metadata and hasattr(store, 'tmdb_token'):
         metadata.tmdb_token = store.tmdb_token
