@@ -9,11 +9,11 @@ import pytest
 from telethon.errors import FloodWaitError
 
 from ready_app import create_app, login
-from config import load_settings
-from db import Movie, replace_catalogue
-from index import index_channel
-from pool import Busy, Pool
-from stream import CHUNK_SIZE
+from telegram_library.config import load_settings
+from telegram_library.db import Movie, replace_catalogue
+from telegram_library.index import index_channel
+from telegram_library.pool import Busy, Pool
+from telegram_library.stream import CHUNK_SIZE
 
 MEDIA = (bytes(range(251)) * (CHUNK_SIZE * 3 // 251 + 1))[:CHUNK_SIZE * 3]
 MOVIE_ID = 42
@@ -369,7 +369,7 @@ def test_timeout_before_headers_returns_bad_gateway(tmp_path, credentials, monke
         async def get_messages(self, peer, *, ids):
             await asyncio.Future()
 
-    monkeypatch.setattr("stream.IO_TIMEOUT", 0)
+    monkeypatch.setattr("telegram_library.stream.IO_TIMEOUT", 0)
 
     async def run():
         bot = SlowBot()

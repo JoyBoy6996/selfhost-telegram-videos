@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: starter
     buildCommand: pip install -r requirements.lock
-    startCommand: python app.py
+    startCommand: python -m telegram_library
     healthCheckPath: /healthz
     disk:
       name: library-state

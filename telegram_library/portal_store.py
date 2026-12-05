@@ -9,7 +9,7 @@ import sqlite3
 import time
 
 from Crypto.Cipher import AES
-from config import DEFAULT_ENV, _required, _values
+from telegram_library.config import DEFAULT_ENV, _required, _values
 
 
 class PortalStore:

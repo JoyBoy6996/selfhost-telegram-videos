@@ -13,7 +13,7 @@ from telethon import TelegramClient
 from telethon.errors import FloodWaitError
 from telethon.tl.types import TypeInputPeer
 
-from config import BotSettings, Settings
+from telegram_library.config import BotSettings, Settings
 
 logger = logging.getLogger(__name__)
 

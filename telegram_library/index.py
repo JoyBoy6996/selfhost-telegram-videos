@@ -6,8 +6,8 @@ from pathlib import Path
 
 from telethon import TelegramClient
 
-from config import ConfigError, load_index_settings
-from db import DEFAULT_DB_PATH, Movie, init, replace_catalogue
+from telegram_library.config import ConfigError, load_index_settings
+from telegram_library.db import DEFAULT_DB_PATH, Movie, init, replace_catalogue
 
 MP4_MIME = "video/mp4"
 BATCH_SIZE = 100

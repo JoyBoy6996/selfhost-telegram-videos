@@ -7,9 +7,9 @@ import pytest
 from telethon.errors import FloodWaitError
 
 from ready_app import POOL_KEY, create_app
-from config import load_settings
-from pool import Busy, Pool
-from provision import channel_peer
+from telegram_library.config import load_settings
+from telegram_library.pool import Busy, Pool
+from telegram_library.provision import channel_peer
 
 
 class FakeClient:

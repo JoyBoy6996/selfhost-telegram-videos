@@ -1,11 +1,9 @@
 """Private media library entry point."""
-import logging
-import os
 from pathlib import Path
 
 from aiohttp import web
 
-from db import catalogue
+from telegram_library.db import catalogue
 
 DATABASE_PATH_KEY = web.AppKey("database_path", Path)
 PLAYER_PAGE = Path(__file__).resolve().with_name("static") / "index.html"
@@ -30,17 +28,6 @@ async def movies(request: web.Request) -> web.Response:
 
 
 def create_app():
-    from portal import create_portal
-    from portal_store import PortalStore
+    from telegram_library.portal import create_portal
+    from telegram_library.portal_store import PortalStore
     return create_portal(PortalStore())
-
-
-if __name__ == "__main__":
-    os.umask(0o077)
-    logging.basicConfig(level=logging.INFO)
-    try:
-        application = create_app()
-    except ValueError as exc:
-        raise SystemExit(f"Portal startup failed: {exc}") from None
-    web.run_app(application, host="0.0.0.0" if os.getenv("RENDER") or os.getenv("PORT") else "127.0.0.1",
-                port=int(os.getenv("PORT", "8080")), handler_cancellation=True)

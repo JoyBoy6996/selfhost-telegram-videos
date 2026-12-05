@@ -1,8 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 
-from db import catalogue, get_movie
-from index import BATCH_SIZE, index_channel
+from telegram_library.db import catalogue, get_movie
+from telegram_library.index import BATCH_SIZE, index_channel
 
 CHANNEL_ID = -100123
 
@@ -103,7 +103,7 @@ def test_completed_scan_reconciles_but_interrupted_scan_preserves_snapshot(tmp_p
 def test_legacy_database_requires_reindex_and_rejects_channel_change(tmp_path):
     import sqlite3
     import pytest
-    from db import init
+    from telegram_library.db import init
 
     db = tmp_path / "catalogue.db"
     with sqlite3.connect(db) as connection:

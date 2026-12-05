@@ -5,9 +5,9 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 from telethon import errors, types, utils
 
-from onboarding import Wizard
-from portal import COOKIE, create_portal
-from portal_store import PortalStore
+from telegram_library.onboarding import Wizard
+from telegram_library.portal import COOKIE, create_portal
+from telegram_library.portal_store import PortalStore
 
 
 class Telegram:

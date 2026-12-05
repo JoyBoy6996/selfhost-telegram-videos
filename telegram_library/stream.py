@@ -9,8 +9,8 @@ import re
 from aiohttp import web
 from telethon.errors import FloodWaitError
 
-from db import get_movie
-from pool import Busy, UpstreamUnavailable
+from telegram_library.db import get_movie
+from telegram_library.pool import Busy, UpstreamUnavailable
 
 CHUNK_SIZE = 512 * 1024
 IO_TIMEOUT = 30

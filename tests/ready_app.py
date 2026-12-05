@@ -1,11 +1,11 @@
 """Start a preconfigured library through the production HTTP routes in tests."""
 from aiohttp import web
 
-from db import init
-from onboarding import Wizard
-from pool import Pool
-from portal import COOKIE, create_portal
-from portal_store import PortalStore
+from telegram_library.db import init
+from telegram_library.onboarding import Wizard
+from telegram_library.pool import Pool
+from telegram_library.portal import COOKIE, create_portal
+from telegram_library.portal_store import PortalStore
 
 POOL_KEY = web.AppKey("test_pool", object)
 SETTINGS_KEY = web.AppKey("test_settings", object)

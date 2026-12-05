@@ -22,6 +22,6 @@ python -m pip install -r requirements.lock
 python -m pytest -q
 ```
 
-To run the app, copy [.env.example](.env.example) to `.env`, set the three login variables, and generate a stable random `SETUP_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Start it with `python app.py`. It listens on loopback port 8080 by default. Use a local HTTPS reverse proxy for browser sign-in, which uses a secure cookie.
+To run the app, copy [.env.example](.env.example) to `.env`, set the three login variables, and generate a stable random `SETUP_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Start it with `python -m telegram_library`. It listens on loopback port 8080 by default. Use a local HTTPS reverse proxy for browser sign-in, which uses a secure cookie.
 
 Tests use simulated Telegram clients and temporary databases. Live Telegram authorization and playback require a configured channel and bot.

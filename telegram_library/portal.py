@@ -6,9 +6,9 @@ import time
 from aiohttp import web
 from telethon import errors
 
-from app import DATABASE_PATH_KEY, PRIVATE_HEADERS, home, movies
-from onboarding import Wizard
-from stream import stream
+from telegram_library.app import DATABASE_PATH_KEY, PRIVATE_HEADERS, home, movies
+from telegram_library.onboarding import Wizard
+from telegram_library.stream import stream
 
 STATIC = Path(__file__).resolve().parent / "static"
 COOKIE = "__Host-library"

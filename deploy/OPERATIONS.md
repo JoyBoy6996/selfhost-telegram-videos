@@ -16,4 +16,4 @@ Take consistent SQLite backups of both databases during a quiet period using SQL
 
 ## Existing installations
 
-Portal setup uses its own encrypted Telegram sessions. An existing catalogue for the same channel can be reused when placed under DATA_DIR; complete the web wizard once to authorize the new sessions. The standalone index.py and provision.py commands use separate local session files. For a systemd installation, configure the same portal secrets in .env and serve the loopback app through an HTTPS reverse proxy.
+Portal setup uses its own encrypted Telegram sessions. An existing catalogue for the same channel can be reused when placed under DATA_DIR; complete the web wizard once to authorize the new sessions. The standalone python -m telegram_library.index and python -m telegram_library.provision commands use separate local session files. For a systemd installation, configure the same portal secrets in .env and serve the loopback app through an HTTPS reverse proxy.

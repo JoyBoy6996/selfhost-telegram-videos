@@ -10,7 +10,7 @@ WorkingDirectory=/opt/telegram-stream
 Environment=DATA_DIR=/var/lib/telegram-stream
 StateDirectory=telegram-stream
 StateDirectoryMode=0700
-ExecStart=/opt/telegram-stream/.venv/bin/python /opt/telegram-stream/app.py
+ExecStart=/opt/telegram-stream/.venv/bin/python -m telegram_library
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true

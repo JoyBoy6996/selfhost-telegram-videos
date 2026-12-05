@@ -7,11 +7,11 @@ import time
 from telethon import TelegramClient, errors, types, utils
 from telethon.sessions import StringSession
 
-from config import BotSettings, _tokens
-from db import init
-from index import index_channel
-from pool import Pool, start_verified_bot
-from provision import channel_peer
+from telegram_library.config import BotSettings, _tokens
+from telegram_library.db import init
+from telegram_library.index import index_channel
+from telegram_library.pool import Pool, start_verified_bot
+from telegram_library.provision import channel_peer
 
 class SavedSession(StringSession):
     """Persist the account-specific channel peer alongside the encrypted auth key."""

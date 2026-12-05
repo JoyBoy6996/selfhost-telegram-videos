@@ -1,6 +1,6 @@
 import pytest
 
-from config import ConfigError, load_settings
+from telegram_library.config import ConfigError, load_settings
 
 
 def test_load_settings(tmp_path, credentials):

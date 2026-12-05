@@ -5,8 +5,8 @@ import asyncio
 
 from telethon import TelegramClient, events
 
-from config import ConfigError, load_bot_settings
-from pool import bot_sessions, start_verified_bot
+from telegram_library.config import ConfigError, load_bot_settings
+from telegram_library.pool import bot_sessions, start_verified_bot
 
 
 async def channel_peer(client, channel_id: int, session_name: str):

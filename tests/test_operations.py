@@ -8,11 +8,11 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 from telethon.errors import FloodWaitError
 
-from app import PLAYER_PAGE
+from telegram_library.app import PLAYER_PAGE
 from ready_app import create_app, login
-from config import ConfigError, load_bot_settings, load_index_settings, load_settings
-from pool import Busy, Pool, UpstreamUnavailable
-import provision
+from telegram_library.config import ConfigError, load_bot_settings, load_index_settings, load_settings
+from telegram_library.pool import Busy, Pool, UpstreamUnavailable
+from telegram_library import provision
 
 
 def test_command_configuration_and_stable_paths(tmp_path, credentials, monkeypatch):

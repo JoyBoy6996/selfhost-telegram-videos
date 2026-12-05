@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_ENV = PROJECT_DIR / ".env"
 
 

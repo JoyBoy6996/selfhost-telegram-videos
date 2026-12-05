@@ -3,10 +3,10 @@ import asyncio
 from aiohttp import web
 import pytest
 
-from app import DATABASE_PATH_KEY
+from telegram_library.app import DATABASE_PATH_KEY
 from ready_app import POOL_KEY, SETTINGS_KEY, create_app
-from config import load_settings
-from db import catalogue
+from telegram_library.config import load_settings
+from telegram_library.db import catalogue
 
 
 class FakePool:
