@@ -32,7 +32,7 @@ def create_portal(store, wizard=None, *, metadata=None):
             # Cross-origin forms cannot set this header; the service grants no CORS access.
             if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
                 return result({"error": "Invalid request."}, 403)
-        public = {"/healthz", "/login", "/cinema/style.css", "/cinema/motion.js", "/cinema/art/orbit.svg"}
+        public = {"/healthz", "/login", "/cinema/style.css", "/cinema/library.css", "/cinema/motion.js", "/cinema/art/orbit.svg"}
         if request.path not in public and not store.valid(request.cookies.get(COOKIE)):
             if request.path in {"/", "/setup"} or request.path.startswith("/watch/"):
                 raise web.HTTPFound("/login")

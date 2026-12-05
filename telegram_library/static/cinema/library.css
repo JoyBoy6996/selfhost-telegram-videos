@@ -1,0 +1,148 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap');
+
+.catalogue-page {
+  --ink: #0c0d13;
+  --panel: #171923;
+  --ivory: #f8f2e8;
+  --muted: #b7b3b3;
+  --brass: #e6c696;
+  --edge: #ffffff2c;
+  --gutter: clamp(1.15rem, 5.2vw, 6rem);
+  background: var(--ink);
+  color: var(--ivory);
+  font: 15px/1.55 "DM Sans", sans-serif;
+  color-scheme: dark;
+}
+.catalogue-page button, .catalogue-page input, .catalogue-page .action-link { border-radius: 3px; }
+.catalogue-page button:disabled { opacity: .4; cursor: default; transform: none; }
+.catalogue-page :focus-visible { outline: 2px solid var(--brass); outline-offset: 4px; }
+.catalogue-page .primary { background: var(--brass); color: #211711; font-weight: 700; }
+.catalogue-page .primary:hover { background: #f5d8aa; }
+.library-header {
+  gap: clamp(1rem, 3vw, 3rem);
+  padding: .95rem var(--gutter);
+  background: #0c0d13;
+  backdrop-filter: none;
+}
+.wordmark {
+  display: inline-flex;
+  gap: .55rem;
+  align-items: center;
+  color: var(--ivory);
+  font: 2rem/.95 "Instrument Serif", Georgia, serif;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.wordmark span { color: var(--brass); font: 1.1rem/1 sans-serif; }
+.library-header nav { gap: .35rem; }
+.library-header nav button { padding: .65rem .7rem; border-bottom: 1px solid transparent; border-radius: 0; }
+.library-header nav button[aria-pressed="true"] { border-bottom-color: var(--brass); color: var(--ivory); }
+.library-header input { width: clamp(9rem, 17vw, 15rem); padding: .62rem .8rem; border-color: var(--edge); }
+.settings-button { padding: .62rem .8rem; }
+.catalogue-page .hero {
+  min-height: clamp(28rem, 68vh, 51rem);
+  padding: 4rem var(--gutter) 7rem;
+  align-items: flex-end;
+  border: 0;
+}
+.catalogue-page .hero-art {
+  background: #25222d url('art/orbit.svg') center 54%/cover no-repeat;
+  transform: none;
+}
+.catalogue-page .hero-art.has-poster {
+  background-position: right 12% top 34%;
+  background-size: auto max(125%, 47rem);
+}
+.catalogue-page .hero::after {
+  background: linear-gradient(0deg,var(--ink),transparent 52%),
+    linear-gradient(90deg,#0c0d13fa 3%,#0c0d13e6 28%,#0c0d136b 62%,#0c0d1322);
+}
+.catalogue-page .hero-copy { max-width: min(39rem, 85%); }
+.catalogue-page h1, .catalogue-page h2 {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -.03em;
+}
+.catalogue-page h1 { font-size: clamp(4rem,8.2vw,8.25rem); line-height: .89; margin: .3rem 0 1.2rem; overflow-wrap: anywhere; }
+.catalogue-page .hero-copy .feature-label { color: var(--brass); font-weight: 600; margin: 0; }
+.catalogue-page #heroDescription {
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 48ch;
+}
+.catalogue-page .actions { flex-wrap: wrap; align-items: center; margin-top: 1.4rem; }
+.feature-controls { position: absolute; right: var(--gutter); bottom: 2.1rem; display: flex; align-items: center; gap: .9rem; }
+.feature-controls button, .rail-controls button { padding: 0; inline-size: 2.5rem; block-size: 2.5rem; font-size: 1.45rem; }
+.catalogue-page .library { padding: 1rem var(--gutter) 4.5rem; }
+.catalogue-page .section-head { align-items: baseline; border-bottom: 1px solid var(--edge); }
+.catalogue-page .section-head h2 { margin: 0 0 .75rem; }
+.catalogue-page #count { color: var(--muted); }
+.catalogue-page .cards { display: block; }
+.rail { margin-top: 1.8rem; }
+.rail-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+.rail-heading h3 { margin: 0; font-size: 1.12rem; font-weight: 600; }
+.rail-controls { display: flex; gap: .45rem; }
+.rail-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(8rem, 15.4vw, 15rem);
+  gap: clamp(.7rem, 1.5vw, 1.35rem);
+  padding: .3rem .2rem .85rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-color: #48424a transparent;
+  scrollbar-width: thin;
+}
+.catalogue-page .movie {
+  scroll-snap-align: start;
+  border: 0;
+  border-radius: 3px;
+  padding: 0;
+  background: var(--panel);
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+}
+.catalogue-page .movie:hover { background: #24212a; }
+.catalogue-page .poster { display: block; width: 100%; height: auto; aspect-ratio: 2/3; object-fit: cover; }
+.catalogue-page .movie-info { position: static; padding: .75rem; background: none; }
+.catalogue-page .movie-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalogue-page .movie-info small { color: var(--muted); }
+.catalogue-page #catalogueEnd { margin-top: 1.5rem; }
+.catalogue-page dialog { background: var(--panel); border-radius: 5px; }
+.catalogue-page #detailArt { background-position: center 28%; }
+.catalogue-page footer { padding: 1.5rem var(--gutter); border-top: 1px solid var(--edge); }
+@media (max-width: 800px) {
+  .library-header { gap: .65rem; }
+  .library-header nav { order: 3; }
+  .library-header input { flex: 1; min-width: 6rem; }
+  .catalogue-page .hero { min-height: 32rem; padding-bottom: 6rem; }
+  .catalogue-page .hero-copy { max-width: 100%; }
+  .catalogue-page .hero-art.has-poster { background-position: right -3rem top 30%; }
+  .catalogue-page .hero::after { background: linear-gradient(0deg,var(--ink) 0%,#0c0d13e8 24%,#0c0d1342 78%),linear-gradient(90deg,#0c0d13ba,transparent); }
+  .rail-track { grid-auto-columns: clamp(8rem, 34vw, 12rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalogue-page *, .catalogue-page *::before, .catalogue-page *::after { scroll-behavior: auto; }
+}
+
+.afterlight-page {
+  --ivory: #f8f2e8;
+  --brass: #e6c696;
+  color: var(--ivory);
+  font-family: "DM Sans", sans-serif;
+  color-scheme: dark;
+  background-color: #0c0d13;
+}
+.afterlight-page header { background: #0c0d13; backdrop-filter: none; }
+.afterlight-page .auth-shell { border-radius: 5px; background: #171923; }
+.afterlight-page .auth-shell h1 { margin-top: 1.5rem; }
+.afterlight-page h1 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; }
+.afterlight-page button, .afterlight-page input, .afterlight-page .action-link { border-radius: 3px; }
+.afterlight-page .primary { background: var(--brass); color: #211711; }
+.afterlight-page a { color: var(--brass); }
+.afterlight-page .wordmark { color: var(--ivory); }
+.afterlight-page :focus-visible { outline: 2px solid var(--brass); outline-offset: 4px; }

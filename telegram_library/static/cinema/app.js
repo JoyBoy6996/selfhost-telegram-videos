@@ -1,17 +1,250 @@
 const $ = selector => document.querySelector(selector);
-let items = [], active = null, filter = 'All', onlySaved = false;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rails = new Map();
+let items = [], active = null, filter = 'All', onlySaved = false, searchTimer;
 let saved = new Set();
-try { saved = new Set(JSON.parse(localStorage.getItem('ts-list') || '[]')); } catch {}
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;function safe(u){if(!u)return '';try{const a=new URL(u,location.href);return ['http:','https:','file:'].includes(a.protocol)?a.href:''}catch{return ''}}function render(list=items,append=false){if(!append)$('#cards').replaceChildren();$('#count').textContent=items.length+' TITLES';$('#empty').hidden=!!items.length;$('#empty').textContent=catalogueMessage||(items.length?'No matching titles.':'No files have been indexed yet.');for(const m of list){const b=document.createElement('button');b.className='movie';const img=document.createElement('img');img.className='poster';img.src=safe(m.poster)||'/cinema/art/orbit.svg';img.alt='';img.loading='lazy';img.onerror=()=>{img.onerror=null;img.src='/cinema/art/orbit.svg'};const tag=document.createElement('span');tag.className='tag';tag.textContent=m.type||'VIDEO';const info=document.createElement('div');info.className='movie-info';const title=document.createElement('strong');title.textContent=m.title;const sub=document.createElement('small');sub.textContent=[m.year,m.rating?'★ '+m.rating:''].filter(Boolean).join(' · ');info.append(title,sub);b.append(img,tag,info);b.onclick=()=>detail(m);if(!reduced&&matchMedia('(pointer:fine)').matches){b.onpointermove=e=>{const r=b.getBoundingClientRect();b.style.transform=`rotateX(${(0.5-(e.clientY-r.top)/r.height)*14}deg) rotateY(${((e.clientX-r.left)/r.width-.5)*14}deg) translateZ(18px)`};b.onpointerleave=()=>b.style.transform=''}$('#cards').append(b);posterObserver.observe(img);img.dataset.movieId=m.id}if(!append&&!reduced&&window.gsap)gsap.from('.movie',{opacity:0,y:25,stagger:.045,duration:.45,clearProps:'opacity,transform'})}async function detail(m){active=m;$('#detailTitle').textContent=m.title;$('#description').textContent=m.description||'No description available.';$('#detailArt').style.backgroundImage=`url(${JSON.stringify(safe(m.backdrop||m.poster)||'/cinema/art/orbit.svg')})`;$('#save').textContent=saved.has(String(m.id))?'✓ In my list':'＋ My list';$('#download').hidden=!m.downloadUrl;$('#download').href=safe(m.downloadUrl)||'#';$('#play').hidden=!m.streamUrl;$('#detailMeta').textContent='';$('#detailImdb').hidden=true;$('#detailImdb').removeAttribute('href');$('#detail').showModal();try{const row=await api('/api/movie/'+encodeURIComponent(m.id));if(active!==m||!$('#detail').open)return;const meta=row.metadata||{};$('#detailTitle').textContent=meta.title||m.title;if(/^tt[0-9]{7,10}$/i.test(meta.imdbId||'')){$('#detailImdb').href='https://www.imdb.com/title/'+meta.imdbId+'/';$('#detailImdb').hidden=false;}$('#description').textContent=meta.description||'No IMDb-linked description available.';$('#detailMeta').textContent=[meta.year,meta.genre,meta.runtime,meta.rating?'IMDb ★ '+meta.rating:''].filter(Boolean).join(' · ');if(safe(meta.poster))$('#detailArt').style.backgroundImage=`url(${JSON.stringify(safe(meta.poster))})`; }catch(e){if(active===m)$('#description').textContent='Metadata unavailable. You can still watch or download.';}}function play(movie) { if(movie?.streamUrl) location.assign('/watch/'+encodeURIComponent(movie.id)); }
-document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;onlySaved=false;reload()});$('#saved').onclick=()=>{onlySaved=!onlySaved;filter='All';reload()};let searchTimer;$('#search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(reload,180)};$('#heroPlay').onclick=()=>featured() && play(featured());$('#heroInfo').onclick=()=>featured() && detail(featured());$('#play').onclick=()=>play(active);$('#save').onclick=()=>{const id=String(active.id);saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('ts-list',JSON.stringify([...saved]))}catch{}$('#save').textContent=saved.has(id)?'✓ In my list':'＋ My list';if(onlySaved)reload()};$('#settings').onclick=()=>$('#setup').showModal();
-const posterObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;posterObserver.unobserve(entry.target);posterQueue.push(entry.target);}drainPosters();},{rootMargin:'80px'});
-const posterQueue=[];let posterBusy=false;
-async function drainPosters(){if(posterBusy)return;posterBusy=true;while(posterQueue.length){const img=posterQueue.shift();if(!img.isConnected)continue;try{const row=await api('/api/movie/'+encodeURIComponent(img.dataset.movieId));const m=row.metadata||{};if(safe(m.poster))img.src=safe(m.poster);}catch{}}posterBusy=false;}
+try { saved = new Set(JSON.parse(localStorage.getItem('ts-list') || '[]').map(String)); } catch {}
+
+function safe(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value, location.href);
+    return url.protocol === 'https:' || url.origin === location.origin ? url.href : '';
+  } catch { return ''; }
+}
+
+function imageLayer(url) {
+  return 'url(' + JSON.stringify(safe(url) || '/cinema/art/orbit.svg') + ')';
+}
+
+const posterObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    posterObserver.unobserve(entry.target);
+    posterQueue.push(entry.target);
+  }
+  drainPosters();
+}, {rootMargin: '80px'});
+const posterQueue = [];
+let posterBusy = false;
+
+async function drainPosters() {
+  if (posterBusy) return;
+  posterBusy = true;
+  while (posterQueue.length) {
+    const image = posterQueue.shift();
+    if (!image.isConnected) continue;
+    try {
+      const row = await api('/api/movie/' + encodeURIComponent(image.dataset.movieId));
+      if (safe(row.metadata?.poster)) image.src = safe(row.metadata.poster);
+    } catch {}
+  }
+  posterBusy = false;
+}
+
+function createRail(label) {
+  const section = document.createElement('section');
+  section.className = 'rail';
+  const heading = document.createElement('div');
+  heading.className = 'rail-heading';
+  const title = document.createElement('h3');
+  title.textContent = label;
+  const controls = document.createElement('div');
+  controls.className = 'rail-controls';
+  const track = document.createElement('div');
+  track.className = 'rail-track';
+  const arrows = [-1, 1].map(direction => {
+    const button = document.createElement('button');
+    button.textContent = direction < 0 ? '‹' : '›';
+    button.setAttribute('aria-label', (direction < 0 ? 'Previous ' : 'Next ') + label.toLowerCase());
+    button.onclick = () => track.scrollBy({left: direction * track.clientWidth * .85,
+      behavior: reduced ? 'instant' : 'smooth'});
+    controls.append(button);
+    return button;
+  });
+  function update() {
+    arrows[0].disabled = track.scrollLeft <= 1;
+    arrows[1].disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
+  }
+  track.addEventListener('scroll', update, {passive: true});
+  heading.append(title, controls);
+  section.append(heading, track);
+  $('#cards').append(section);
+  rails.set(label, {track, update});
+  return rails.get(label);
+}
+
+function card(movie) {
+  const button = document.createElement('button');
+  button.className = 'movie';
+  button.setAttribute('aria-label', movie.title + ' details');
+  const image = document.createElement('img');
+  image.className = 'poster';
+  image.src = movie.poster;
+  image.alt = '';
+  image.loading = 'lazy';
+  image.dataset.movieId = movie.id;
+  image.onerror = () => { image.onerror = null; image.src = movie.poster; };
+  const info = document.createElement('div');
+  info.className = 'movie-info';
+  const title = document.createElement('strong');
+  title.textContent = movie.title;
+  const type = document.createElement('small');
+  type.textContent = movie.type === 'Movie' ? 'Film' : movie.type;
+  info.append(title, type);
+  button.append(image, info);
+  button.onclick = () => detail(movie);
+  if (!reduced && matchMedia('(pointer: fine)').matches) {
+    button.onpointermove = event => {
+      const box = button.getBoundingClientRect();
+      const x = ((event.clientX - box.left) / box.width - .5) * 10;
+      const y = (.5 - (event.clientY - box.top) / box.height) * 10;
+      button.style.transform = `perspective(850px) rotateX(${y}deg) rotateY(${x}deg)`;
+    };
+    button.onpointerleave = () => { button.style.transform = ''; };
+  }
+  if (movie.streamUrl) posterObserver.observe(image);
+  return button;
+}
+
+function render(list = items, append = false) {
+  if (!append) {
+    posterObserver.disconnect();
+    $('#cards').replaceChildren();
+    rails.clear();
+  }
+  const query = $('#search').value.trim();
+  $('#libraryTitle').textContent = onlySaved ? 'My list' : query ? 'Search results' :
+    filter === 'Movie' ? 'Films' : filter === 'Series' ? 'Series' : 'Explore the library';
+  $('#count').textContent = items.length ? items.length + (items.length === 1 ? ' title' : ' titles') : '';
+  $('#empty').hidden = items.length > 0;
+  $('#empty').textContent = catalogueMessage || (query || filter !== 'All' || onlySaved ?
+    'No matching titles.' : 'No files have been indexed yet.');
+  for (const movie of list) {
+    const label = query || onlySaved ? 'Titles' : {Movie: 'Films', Series: 'Series', File: 'Other files'}[movie.type];
+    (rails.get(label) || createRail(label)).track.append(card(movie));
+  }
+  for (const rail of rails.values()) rail.update();
+}
+
+async function detail(movie) {
+  active = movie;
+  $('#detailTitle').textContent = movie.title;
+  $('#description').textContent = '';
+  $('#detailMeta').textContent = '';
+  $('#detailArt').style.backgroundImage = imageLayer(movie.poster);
+  const imdb = $('#detailImdb');
+  imdb.hidden = true;
+  imdb.removeAttribute('href');
+  $('#save').textContent = saved.has(String(movie.id)) ? 'Remove from my list' : 'Add to my list';
+  $('#download').href = movie.downloadUrl;
+  $('#download').hidden = false;
+  $('#play').hidden = !movie.streamUrl;
+  $('#detail').showModal();
+  try {
+    const {metadata = {}} = await api('/api/movie/' + encodeURIComponent(movie.id));
+    if (active !== movie || !$('#detail').open) return;
+    $('#detailTitle').textContent = metadata.title || movie.title;
+    $('#description').textContent = metadata.description || '';
+    $('#detailMeta').textContent = [metadata.year, metadata.genre, metadata.runtime,
+      metadata.rating ? 'IMDb ' + metadata.rating : ''].filter(Boolean).join(' · ');
+    if (safe(metadata.poster)) $('#detailArt').style.backgroundImage = imageLayer(metadata.poster);
+    if (/^tt[0-9]{7,10}$/i.test(metadata.imdbId || '')) {
+      imdb.href = 'https://www.imdb.com/title/' + metadata.imdbId + '/';
+      imdb.hidden = false;
+    }
+  } catch {}
+}
+
+function play(movie) {
+  if (movie?.streamUrl) location.assign('/watch/' + encodeURIComponent(movie.id));
+}
+
+function selectFilter(value, watchlist = false) {
+  filter = value;
+  onlySaved = watchlist;
+  document.querySelectorAll('[data-filter]').forEach(button => {
+    button.setAttribute('aria-pressed', button.dataset.filter === value && !watchlist);
+  });
+  $('#saved').setAttribute('aria-pressed', watchlist);
+  reload();
+}
+
+document.querySelectorAll('.close').forEach(button => {
+  button.onclick = () => button.closest('dialog').close();
+});
+document.querySelectorAll('[data-filter]').forEach(button => {
+  button.onclick = () => selectFilter(button.dataset.filter);
+});
+window.addEventListener('resize', () => { for (const rail of rails.values()) rail.update(); });
+$('#saved').onclick = () => selectFilter('All', !onlySaved);
+$('#search').oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(reload, 180);
+};
+$('#play').onclick = () => play(active);
+$('#save').onclick = () => {
+  const id = String(active.id);
+  if (saved.has(id)) saved.delete(id);
+  else saved.add(id);
+  try { localStorage.setItem('ts-list', JSON.stringify([...saved])); } catch {}
+  $('#save').textContent = saved.has(id) ? 'Remove from my list' : 'Add to my list';
+  if (onlySaved) reload();
+};
+$('#settings').onclick = () => $('#setup').showModal();
+
 let catalogueMessage = 'Loading catalogue…';
 const artwork = ['orbit', 'rift', 'echo', 'tide', 'ash', 'void'];
 
+let featureIndex = 0;
+let featureRequest = 0;
+
+function featuredTitles() {
+  return items.filter(item => item.streamUrl).slice(0, 6);
+}
+
 function featured() {
-  return items.find(item => item.streamUrl) || items[0];
+  return featuredTitles()[featureIndex];
+}
+
+async function showFeature() {
+  const request = ++featureRequest;
+  const titles = featuredTitles();
+  const movie = featured();
+  const art = $('.hero-art');
+  const description = $('#heroDescription');
+  $('#heroLabel').textContent = movie ? 'Featured in your library' : 'Private cinema';
+  $('#heroTitle').textContent = movie?.title || 'Afterlight';
+  description.hidden = true;
+  art.classList.remove('has-poster');
+  art.style.backgroundImage = movie ? imageLayer(movie.poster) : '';
+  $('#heroPlay').hidden = $('#heroInfo').hidden = !movie;
+  $('#featureControls').hidden = titles.length < 2;
+  $('#featurePosition').textContent = (featureIndex + 1) + ' / ' + titles.length;
+  if (!movie) return;
+  try {
+    const {metadata = {}} = await api('/api/movie/' + encodeURIComponent(movie.id));
+    if (request !== featureRequest) return;
+    $('#heroTitle').textContent = metadata.title || movie.title;
+    description.textContent = metadata.description || '';
+    description.hidden = !metadata.description;
+    if (safe(metadata.poster)) {
+      const poster = new Image();
+      poster.onload = () => {
+        if (request !== featureRequest) return;
+        art.classList.add('has-poster');
+        art.style.backgroundImage = imageLayer(poster.src);
+      };
+      poster.src = metadata.poster;
+    }
+  } catch {}
+}
+
+function changeFeature(direction) {
+  const count = featuredTitles().length;
+  if (!count) return;
+  featureIndex = (featureIndex + count + direction) % count;
+  showFeature();
 }
 
 function adapt(row) {
@@ -49,11 +282,7 @@ let loading = false;
 let hasMore = false;
 let cursor = null;
 const sentinel = $('#catalogueEnd');
-const observer = new IntersectionObserver(entries => {
-  if (entries[0].isIntersecting && hasMore && !loading) {
-    loadCatalogue(false).catch(showCatalogueError);
-  }
-}, {rootMargin: '300px'});
+sentinel.onclick = () => loadCatalogue(false).catch(showCatalogueError);
 
 function showCatalogueError(error) {
   catalogueMessage = error.message;
@@ -66,14 +295,16 @@ function reload() {
 }
 
 async function loadCatalogue(reset = true) {
+  if (!reset && (loading || !hasMore)) return;
   if (reset) {
     generation++;
     cursor = null;
     hasMore = false;
+    featureIndex = 0;
   }
   const current = generation;
   loading = true;
-  observer.unobserve(sentinel);
+  sentinel.disabled = true;
   const params = new URLSearchParams({view: 'cinema', q: $('#search').value.trim()});
   if (cursor !== null) params.set('before', cursor);
   if (filter !== 'All') params.set('kind', filter);
@@ -86,15 +317,17 @@ async function loadCatalogue(reset = true) {
     hasMore = page.length === 48;
     cursor = page.at(-1)?.id;
     catalogueMessage = '';
-    $('#heroPlay').disabled = !featured()?.streamUrl;
-    $('#heroInfo').disabled = !featured();
+    if (reset || !featured()) showFeature();
     render(cards, !reset);
   } catch (error) {
     if (current === generation) throw error;
   } finally {
-    if (current === generation) loading = false;
+    if (current === generation) {
+      loading = false;
+      sentinel.disabled = false;
+      sentinel.hidden = !hasMore;
+    }
   }
-  if (current === generation && hasMore) observer.observe(sentinel);
 }
 
 const status = $('#status');
@@ -128,8 +361,10 @@ $('#manageBots').onclick = () => api('/api/setup/manage_bots', 'POST')
 $('#logout').onclick = () => api('/logout', 'POST')
   .then(() => location.replace('/login')).catch(error => { status.textContent = error.message; });
 
-$('#heroPlay').disabled = true;
-$('#heroInfo').disabled = true;
+$('#heroPlay').onclick = () => play(featured());
+$('#heroInfo').onclick = () => { if (featured()) detail(featured()); };
+$('#previousFeature').onclick = () => changeFeature(-1);
+$('#nextFeature').onclick = () => changeFeature(1);
 render();
 reload();
 if (!reduced && window.gsap) gsap.from('.hero-copy>*', {

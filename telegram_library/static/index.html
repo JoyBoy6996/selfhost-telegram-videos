@@ -1,1 +1,89 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Telegram Streaming</title><link rel="stylesheet" href="/cinema/style.css"><script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script><script type="module" src="/cinema/motion.js"></script><script defer src="/cinema/app.js"></script></head><body><canvas id="space" aria-hidden="true"></canvas><header><a class="brand" href="#">◈ <span>TELEGRAM<small>STREAMING</small></span></a><nav><button data-filter="All">Discover</button><button data-filter="Movie">Movies</button><button data-filter="Series">Series</button><button id="saved">My list</button></nav><input id="search" placeholder="Search your universe" aria-label="Search catalogue"><button id="settings">⚙ Setup</button></header><main><section class="hero" id="hero"><div class="hero-art"></div><div class="hero-copy"><p class="eyebrow">◉ &nbsp; THE PRIVATE CINEMA / 001</p><h1>Beyond<br><em>the frame.</em></h1><p>Your universe of stories. Stream directly from your own media library.</p><div class="actions"><button class="primary" id="heroPlay">▶ &nbsp; Watch featured</button><button id="heroInfo">Explore title ↗</button></div></div><div class="hero-index">01 <span></span> ∞<small>THE EXPERIENCE</small></div></section><section class="library"><div class="section-head"><div><p class="eyebrow">YOUR COLLECTION / LIVE</p><h2>Enter the universe.</h2></div><span id="count"></span></div><div id="cards" class="cards"></div><p id="empty" hidden>No matching titles.</p><div id="catalogueEnd" aria-hidden="true"></div></section></main><footer>◈ TELEGRAM STREAMING <span>YOUR MEDIA. YOUR UNIVERSE.</span></footer><dialog id="detail" aria-labelledby="detailTitle"><button class="close" aria-label="Close">×</button><div id="detailArt"></div><div class="dialog-content"><p class="eyebrow">TITLE OVERVIEW</p><h2 id="detailTitle"></h2><a id="detailImdb" target="_blank" rel="noopener noreferrer" hidden>IMDb details ↗</a><p id="detailMeta" class="metadata"></p><p id="description"></p><button class="primary" id="play">▶ Watch now</button> <button id="save">＋ My list</button> <a id="download" class="action-link" hidden>Download original</a></div></dialog><dialog id="setup" aria-labelledby="settingsTitle"><button class="close" aria-label="Close">×</button><div class="dialog-content"><p class="eyebrow">CONTROL CENTER</p><h2 id="settingsTitle">Connect your universe.</h2><form id="config"><button class="primary">Refresh catalogue</button> <button type="button" id="manageBots">Manage bots</button> <button type="button" id="logout">Sign out</button></form><p id="status" role="status"></p></div></dialog></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c0d13">
+  <title>Afterlight | Private cinema</title>
+  <link rel="stylesheet" href="/cinema/style.css">
+  <link rel="stylesheet" href="/cinema/library.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script type="module" src="/cinema/motion.js"></script>
+  <script defer src="/cinema/app.js"></script>
+</head>
+<body class="catalogue-page">
+  <canvas id="space" aria-hidden="true"></canvas>
+  <header class="library-header">
+    <a class="wordmark" href="/" aria-label="Afterlight home"><span aria-hidden="true">◒</span> Afterlight</a>
+    <nav aria-label="Library views">
+      <button data-filter="All" aria-pressed="true">Discover</button>
+      <button data-filter="Movie" aria-pressed="false">Films</button>
+      <button data-filter="Series" aria-pressed="false">Series</button>
+      <button id="saved" aria-pressed="false">My list</button>
+    </nav>
+    <input id="search" type="search" placeholder="Search titles" aria-label="Search catalogue">
+    <button id="settings" class="settings-button">Settings</button>
+  </header>
+
+  <main>
+    <section class="hero" id="hero" aria-labelledby="heroTitle">
+      <div class="hero-art"></div>
+      <div class="hero-copy">
+        <p class="feature-label" id="heroLabel">Private cinema</p>
+        <h1 id="heroTitle">Afterlight</h1>
+        <p id="heroDescription" hidden></p>
+        <div class="actions">
+          <button class="primary" id="heroPlay" hidden><span aria-hidden="true">▶</span> Watch now</button>
+          <button id="heroInfo" hidden>Title details</button>
+        </div>
+      </div>
+      <div class="feature-controls" id="featureControls" hidden>
+        <button id="previousFeature" aria-label="Previous featured title">‹</button>
+        <span id="featurePosition" aria-live="polite"></span>
+        <button id="nextFeature" aria-label="Next featured title">›</button>
+      </div>
+    </section>
+
+    <section class="library" aria-labelledby="libraryTitle">
+      <div class="section-head">
+        <h2 id="libraryTitle">Explore the library</h2>
+        <span id="count"></span>
+      </div>
+      <div id="cards" class="cards"></div>
+      <p id="empty" role="status">Loading catalogue…</p>
+      <button id="catalogueEnd" type="button" hidden>Load more titles</button>
+    </section>
+  </main>
+
+  <footer><a class="wordmark" href="/">Afterlight</a></footer>
+
+  <dialog id="detail" aria-labelledby="detailTitle">
+    <button class="close" aria-label="Close details">×</button>
+    <div id="detailArt"></div>
+    <div class="dialog-content">
+      <h2 id="detailTitle"></h2>
+      <p id="detailMeta" class="metadata"></p>
+      <p id="description"></p>
+      <a id="detailImdb" target="_blank" rel="noopener noreferrer" hidden>IMDb details ↗</a>
+      <div class="actions">
+        <button class="primary" id="play">▶ Watch now</button>
+        <button id="save">Add to my list</button>
+        <a id="download" class="action-link" hidden>Download original</a>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="setup" aria-labelledby="settingsTitle">
+    <button class="close" aria-label="Close settings">×</button>
+    <div class="dialog-content">
+      <h2 id="settingsTitle">Library settings</h2>
+      <form id="config">
+        <button class="primary">Refresh catalogue</button>
+        <button type="button" id="manageBots">Manage bots</button>
+        <button type="button" id="logout">Sign out</button>
+      </form>
+      <p id="status" role="status"></p>
+    </div>
+  </dialog>
+</body>
+</html>
