@@ -164,6 +164,41 @@ def create_portal(store, wizard=None, *, metadata=None):
         row["metadata"] = (await metadata.resolve(row)) if request.query.get("metadata") != "0" else {}
         return result(row)
 
+    async def progress(request):
+        import math
+        raw = request.match_info["id"]
+        if len(raw) > 19 or not 0 < int(raw) < 2**63:
+            raise web.HTTPNotFound()
+        mid = int(raw)
+        if wizard.state["step"] != "ready" or not await movie_details(wizard.db, mid):
+            raise web.HTTPNotFound()
+        if request.method == "GET":
+            row = store.db.execute("SELECT position,duration FROM playback_progress WHERE media_id=?", (mid,)).fetchone()
+            return result({"position": row[0], "duration": row[1]} if row else {})
+        try:
+            form = await request.json()
+            position, duration = float(form["position"]), float(form["duration"])
+            if not (math.isfinite(position) and math.isfinite(duration) and 0 <= position <= duration <= 604800 and duration > 0):
+                raise ValueError()
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return result({"error":"Invalid playback progress"}, 400)
+        with store.db:
+            store.db.execute("INSERT OR REPLACE INTO playback_progress VALUES (?,?,?,?)", (mid, position, duration, time.time()))
+        return result({"saved": True})
+
+    async def variants(request):
+        from telegram_library.db import catalogue
+        from telegram_library.grouping import group_rows
+        raw = request.match_info["id"]
+        if len(raw) > 19 or not 0 < int(raw) < 2**63 or wizard.state["step"] != "ready":
+            raise web.HTTPNotFound()
+        mid = int(raw)
+        for group in group_rows(await catalogue(wizard.db, limit=-1, playback=True)):
+            current = next((f for f in group["files"] if f["id"] == mid), None)
+            if current:
+                return result([f for f in group["files"] if (f["season"], f["episode"], f["part"]) == (current["season"], current["episode"], current["part"]) and (f["mime"].startswith("video/") or f.get("playback_id"))])
+        return result([])
+
     async def metadata_status(request):
         return result(await metadata.diagnostics())
 
@@ -228,6 +263,9 @@ def create_portal(store, wizard=None, *, metadata=None):
     app.router.add_get("/setup", setup)
     app.router.add_get("/api/status", status)
     app.router.add_get("/api/metadata/status", metadata_status)
+    app.router.add_get(r"/api/progress/{id:[0-9]+}", progress)
+    app.router.add_post(r"/api/progress/{id:[0-9]+}", progress)
+    app.router.add_get(r"/api/variants/{id:[0-9]+}", variants)
     app.router.add_post(r"/api/metadata/{id:[0-9]+}", metadata_override)
     app.router.add_get(r"/watch/{id:[0-9]+}", title_details)
     app.router.add_get(r"/api/movie/{id:[0-9]+}", title_details)

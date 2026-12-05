@@ -62,6 +62,7 @@ class PortalStore:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS setup (id INTEGER PRIMARY KEY, data BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL, version TEXT);
+            CREATE TABLE IF NOT EXISTS playback_progress (media_id INTEGER PRIMARY KEY, position REAL NOT NULL, duration REAL NOT NULL, updated REAL NOT NULL);
         """)
         self.limit = int(env.get("MAX_STREAMS") or 2)
         if self.limit <= 0:

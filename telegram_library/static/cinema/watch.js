@@ -8,7 +8,7 @@ const $ = selector => document.querySelector(selector);
 const video = $('video');
 const id = encodeURIComponent(location.pathname.split('/').pop());
 const endpoint = '/api/movie/' + id;
-let stream = '', position = 0, attempt = 0;
+let stream = '', position = 0, attempt = 0, retries = 0, retryTimer;
 
 async function titleData(suffix = '') {
   const response = await fetch(endpoint + suffix);
@@ -59,11 +59,13 @@ video.onerror = async () => {
   if (!stream) return;
   const request = ++attempt;
   let message = 'Playback failed. Retry or download the original.';
-  let retryable = true;
+  let retryable = video.error?.code !== 4;
+  let delay = 3;
   try {
     const response = await fetch(stream, {headers: {Range: 'bytes=0-0'}});
     if (response.status === 401) { location.replace('/login'); return; }
     if (response.status === 503) {
+      delay = Math.max(3, Number(response.headers.get('Retry-After')) || 5);
       message = (response.headers.get('X-Stream-State') === 'cooldown'
         ? 'Telegram is throttling streams.' : 'Stream unavailable or busy.')
         + ' Retry in ' + (response.headers.get('Retry-After') || '5') + ' seconds.';
@@ -80,8 +82,13 @@ video.onerror = async () => {
   if (request !== attempt) return;
   $('#status').textContent = message;
   $('#retry').hidden = !retryable;
+  if (retryable && retries < 3 && delay <= 120) {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { if (request === attempt) { retries++; $('#retry').click(); } }, delay * 1000);
+  }
 };
 $('#retry').onclick = () => {
+  clearTimeout(retryTimer);
   ++attempt;
   const resume = position;
   $('#status').textContent = '';
@@ -92,4 +99,5 @@ $('#retry').onclick = () => {
   video.load();
   video.play().catch(() => {});
 };
+video.addEventListener('playing', () => { clearTimeout(retryTimer); $('#status').textContent = ''; $('#retry').hidden = true; });
 start();
