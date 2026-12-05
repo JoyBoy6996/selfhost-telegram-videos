@@ -27,10 +27,12 @@
 
   <main>
     <section class="hero" id="hero" aria-labelledby="heroTitle">
-      <div class="hero-art"></div>
+      <div class="hero-art" aria-hidden="true"></div>
+      <div class="feature-poster" id="featurePoster" aria-hidden="true" hidden></div>
       <div class="hero-copy">
         <p class="feature-label" id="heroLabel">Private cinema</p>
         <h1 id="heroTitle">Afterlight</h1>
+        <p id="heroMetadata" hidden></p>
         <p id="heroDescription" hidden></p>
         <div class="actions">
           <button class="primary" id="heroPlay" hidden><span aria-hidden="true">▶</span> Watch now</button>
@@ -39,7 +41,7 @@
       </div>
       <div class="feature-controls" id="featureControls" hidden>
         <button id="previousFeature" aria-label="Previous featured title">‹</button>
-        <span id="featurePosition" aria-live="polite"></span>
+        <div id="featurePicker" class="feature-picker" role="group" aria-label="Choose featured title"></div>
         <button id="nextFeature" aria-label="Next featured title">›</button>
       </div>
     </section>

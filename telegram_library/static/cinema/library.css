@@ -146,3 +146,55 @@
 .afterlight-page a { color: var(--brass); }
 .afterlight-page .wordmark { color: var(--ivory); }
 .afterlight-page :focus-visible { outline: 2px solid var(--brass); outline-offset: 4px; }
+
+/* Keep the poster legible over the widescreen wash of the same artwork. */
+.catalogue-page .hero-art.has-poster {
+  background-position: right 20% center;
+  background-size: cover;
+  filter: blur(18px) saturate(.72);
+  transform: scale(1.08);
+}
+.feature-poster {
+  position: absolute;
+  top: 48%;
+  right: clamp(3.5rem, 12vw, 14rem);
+  translate: 0 -50%;
+  transform: rotate(4deg);
+  width: clamp(10rem, 20vw, 21rem);
+  aspect-ratio: 2/3;
+  z-index: 0;
+  background: #171923 center/cover no-repeat;
+  border: 1px solid #ffffff50;
+  box-shadow: 0 2.5rem 5rem #060608b3;
+}
+.catalogue-page .hero-copy { position: relative; z-index: 1; }
+.catalogue-page .hero-copy #heroMetadata { color: var(--brass); font-size: .88rem; }
+.feature-picker { display: flex; align-items: center; gap: .35rem; }
+.feature-picker button {
+  position: relative;
+  width: 1.25rem;
+  height: 2.5rem;
+  border: 0;
+  background: transparent;
+}
+.feature-picker button::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) .08rem auto;
+  height: 2px;
+  background: #ffffff58;
+}
+.feature-picker button[aria-pressed="true"]::after,
+.feature-picker button:hover::after { background: var(--brass); }
+.catalogue-page .rail-track { padding-bottom: 1rem; scroll-padding-inline: .2rem; }
+.catalogue-page .movie { background: transparent; box-shadow: none; }
+.catalogue-page .movie:hover { background: transparent; }
+.catalogue-page .movie .poster { border-radius: 3px; }
+.catalogue-page .movie-info { padding: .6rem .1rem; }
+@media (max-width: 800px) {
+  .catalogue-page .hero { min-height: clamp(34rem, 82svh, 44rem); }
+  .feature-poster { top: 11%; right: 11%; width: clamp(8rem, 31vw, 13rem); translate: none; transform: rotate(5deg); }
+  .catalogue-page .hero-art.has-poster { background-position: center 30%; }
+  .catalogue-page .hero-copy { max-width: min(100%, 32rem); }
+  .catalogue-page h1 { font-size: clamp(3.5rem, 12vw, 6rem); }
+}

@@ -53,12 +53,21 @@ function createRail(label) {
   controls.className = 'rail-controls';
   const track = document.createElement('div');
   track.className = 'rail-track';
+  track.tabIndex = 0;
+  track.setAttribute('role', 'group');
+  track.setAttribute('aria-label', label);
+  const scroll = direction => track.scrollBy({left: direction * track.clientWidth * .85,
+    behavior: reduced ? 'instant' : 'smooth'});
+  track.addEventListener('keydown', event => {
+    if (event.target !== track || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    scroll(event.key === 'ArrowLeft' ? -1 : 1);
+  });
   const arrows = [-1, 1].map(direction => {
     const button = document.createElement('button');
     button.textContent = direction < 0 ? '‹' : '›';
     button.setAttribute('aria-label', (direction < 0 ? 'Previous ' : 'Next ') + label.toLowerCase());
-    button.onclick = () => track.scrollBy({left: direction * track.clientWidth * .85,
-      behavior: reduced ? 'instant' : 'smooth'});
+    button.onclick = () => scroll(direction);
     controls.append(button);
     return button;
   });
@@ -199,6 +208,28 @@ const artwork = ['orbit', 'rift', 'echo', 'tide', 'ash', 'void'];
 let featureIndex = 0;
 let featureRequest = 0;
 
+function updateFeaturePicker(titles) {
+  const picker = $('#featurePicker');
+  if (picker.childElementCount !== titles.length ||
+      titles.some((item, index) => picker.children[index]?.dataset.id !== String(item.id))) {
+    picker.replaceChildren(...titles.map((item, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.id = item.id;
+      button.setAttribute('aria-label', 'Feature ' + item.title);
+      button.onclick = () => {
+        if (featureIndex === index) return;
+        featureIndex = index;
+        showFeature({transition: true});
+      };
+      return button;
+    }));
+  }
+  for (const [index, button] of Array.from(picker.children).entries()) {
+    button.setAttribute('aria-pressed', index === featureIndex);
+  }
+}
+
 function featuredTitles() {
   return items.filter(item => item.streamUrl).slice(0, 6);
 }
@@ -207,20 +238,30 @@ function featured() {
   return featuredTitles()[featureIndex];
 }
 
-async function showFeature() {
+async function showFeature({transition = false} = {}) {
   const request = ++featureRequest;
   const titles = featuredTitles();
   const movie = featured();
   const art = $('.hero-art');
   const description = $('#heroDescription');
-  $('#heroLabel').textContent = movie ? 'Featured in your library' : 'Private cinema';
+  const facts = $('#heroMetadata');
+  const cover = $('#featurePoster');
+  cover.hidden = true;
+  cover.style.backgroundImage = '';
+  facts.hidden = true;
+  $('#heroLabel').textContent = movie ? 'Featured' : 'Private cinema';
   $('#heroTitle').textContent = movie?.title || 'Afterlight';
   description.hidden = true;
   art.classList.remove('has-poster');
   art.style.backgroundImage = movie ? imageLayer(movie.poster) : '';
   $('#heroPlay').hidden = $('#heroInfo').hidden = !movie;
   $('#featureControls').hidden = titles.length < 2;
-  $('#featurePosition').textContent = (featureIndex + 1) + ' / ' + titles.length;
+  updateFeaturePicker(titles);
+  if (transition && !reduced) {
+    art.animate?.([{opacity: .5}, {opacity: 1}], {duration: 460, easing: 'ease-out'});
+    $('.hero-copy').animate?.([{opacity: .3, transform: 'translateY(7px)'}, {opacity: 1, transform: 'none'}],
+      {duration: 260, easing: 'ease-out'});
+  }
   if (!movie) return;
   try {
     const {metadata = {}} = await api('/api/movie/' + encodeURIComponent(movie.id));
@@ -228,12 +269,17 @@ async function showFeature() {
     $('#heroTitle').textContent = metadata.title || movie.title;
     description.textContent = metadata.description || '';
     description.hidden = !metadata.description;
+    facts.textContent = [metadata.year, metadata.genre, metadata.runtime].filter(Boolean).join('  /  ');
+    facts.hidden = !facts.textContent;
     if (safe(metadata.poster)) {
       const poster = new Image();
       poster.onload = () => {
         if (request !== featureRequest) return;
         art.classList.add('has-poster');
         art.style.backgroundImage = imageLayer(poster.src);
+        cover.style.backgroundImage = imageLayer(poster.src);
+        cover.hidden = false;
+        if (!reduced) cover.animate?.([{opacity: 0}, {opacity: 1}], {duration: 380, easing: 'ease-out'});
       };
       poster.src = metadata.poster;
     }
@@ -244,7 +290,7 @@ function changeFeature(direction) {
   const count = featuredTitles().length;
   if (!count) return;
   featureIndex = (featureIndex + count + direction) % count;
-  showFeature();
+  showFeature({transition: true});
 }
 
 function adapt(row) {
