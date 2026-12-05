@@ -1,6 +1,6 @@
 function cleanMovieTitle(value) {
   const original=String(value||'');
-  let name=original.replace(/\.(mkv|mp4|avi|webm|mov|m4v)$/i,'').replace(/[_.]+/g,' ').replace(/^\s*(?:movies4u|movierulz|ibomma|moviezwap)\s*[- ]*/i,'');
+  let name=original.replace(/\.(mkv|mp4|avi|webm|mov|m4v)$/i,'').replace(/[_.]+/g,' ').replace(/^\s*(?:(?:@\s*)?(?:tg\b|telegram\b|movies4u\b|movierulz\b|ibomma\b|moviezwap\b|uhd\d+\b|www\b)[\s@\-\[\]]*)+/i,'');
   name=name.split(/\b(?:19\d{2}|20\d{2}|\d{3,4}p|[48]k|web[ -]?dl|webrip|bluray|x26[45]|s\d{1,3}\s*e\d{1,4})\b/i)[0].trim().replace(/[-[(\s]+$/g,'');
   return name||original;
 }
@@ -145,6 +145,7 @@ function render(list = items, append = false) {
 async function detail(movie) {
   active = movie;
   $('#detailTitle').textContent = movie.title;
+  $('#detail').dataset.movieId = movie.id;
   $('#description').textContent = '';
   $('#detailMeta').textContent = '';
   $('#detailArt').style.backgroundImage = imageLayer(movie.poster);
@@ -423,3 +424,6 @@ reload();
 if (!reduced && window.gsap) gsap.from('.hero-copy>*', {
   opacity: 0, y: 35, stagger: .13, duration: 1, clearProps: 'opacity,transform'
 });
+
+document.querySelector('#metadataCheck').addEventListener('click',async()=>{const out=document.querySelector('#metadataStatus');out.textContent='Checking providers…';try{const r=await fetch('/api/metadata/status');if(!r.ok)throw Error();const data=await r.json();out.textContent='TMDB: '+data.tmdb+' · OMDb: '+data.omdb}catch{out.textContent='Diagnostics unavailable.'}});
+document.querySelector('#matchMovie').addEventListener('click',async()=>{const id=document.querySelector('#detail').dataset.movieId;const value=document.querySelector('#matchId').value.trim();const out=document.querySelector('#matchStatus');out.textContent='Matching…';try{const r=await fetch('/api/metadata/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json','X-Library-Request':'1'},body:JSON.stringify({imdb:value})});const data=await r.json();if(!r.ok)throw Error(data.error||'Match failed');const m=data.metadata||{};if(!m.title)throw Error('No metadata returned. Check provider status.');document.querySelector('#detailTitle').textContent=m.title;document.querySelector('#description').textContent=m.description||'No description available.';if(safe(m.poster))document.querySelector('#detailArt').style.backgroundImage=imageLayer(m.poster);out.textContent='Matched for this server session.'}catch(e){out.textContent=e.message}});

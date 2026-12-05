@@ -92,3 +92,7 @@ def test_ambiguous_lookup_can_be_resolved_with_manual_override():
 def test_release_prefix_cleanup():
     assert identify("Movies4u_Dorothy_2026_1080p_NF_WEBDL.mkv")[1:3] == ("Dorothy", "2026")
     assert identify("Thellakaagitham 2026 - 720p - WEB-DL - x264 - Telugu - DDP 5.mkv")[1:3] == ("Thellakaagitham", "2026")
+
+def test_telegram_uploader_prefixes():
+    assert identify("@TG_Movies4u_Dorothy_2026_1080p.mkv")[1] == "Dorothy"
+    assert identify("@UHD123_Batman_2022_1080p.mkv")[1] == "Batman"

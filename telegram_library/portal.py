@@ -32,7 +32,7 @@ def create_portal(store, wizard=None, *, metadata=None):
             # Cross-origin forms cannot set this header; the service grants no CORS access.
             if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
                 return result({"error": "Invalid request."}, 403)
-        public = {"/healthz", "/login", "/cinema/style.css", "/cinema/library.css", "/cinema/motion.js", "/cinema/art/orbit.svg"}
+        public = {"/healthz", "/login", "/cinema/style.css", "/cinema/library.css", "/cinema/spatial.css", "/cinema/spatial.js", "/cinema/motion.js", "/cinema/art/orbit.svg"}
         if request.path not in public and not store.valid(request.cookies.get(COOKIE)):
             if request.path in {"/", "/setup"} or request.path.startswith("/watch/"):
                 raise web.HTTPFound("/login")
@@ -146,6 +146,28 @@ def create_portal(store, wizard=None, *, metadata=None):
         row["metadata"] = (await metadata.resolve(row)) if request.query.get("metadata") != "0" else {}
         return result(row)
 
+    async def metadata_status(request):
+        return result(await metadata.diagnostics())
+
+    async def metadata_override(request):
+        if wizard.state["step"] != "ready":
+            raise web.HTTPConflict()
+        raw_id = request.match_info["id"]
+        if len(raw_id) > 19 or not 0 < int(raw_id) < 2**63:
+            raise web.HTTPNotFound()
+        row = await movie_details(wizard.db, int(raw_id))
+        if row is None:
+            raise web.HTTPNotFound()
+        from telegram_library.metadata import IMDB
+        form = await request.json()
+        value = form.get("imdb", "") if isinstance(form, dict) else ""
+        if not isinstance(value, str) or not IMDB.fullmatch(value):
+            return result({"error": "Enter a valid IMDb title ID."}, 400)
+        if len(metadata.manual) >= 512 and raw_id not in metadata.manual:
+            return result({"error": "Manual match limit reached."}, 409)
+        metadata.manual[raw_id] = value.lower()
+        return result({"metadata": await metadata.resolve(row)})
+
     async def library(request):
         if wizard.state["step"] != "ready":
             raise web.HTTPConflict(text="Complete setup first.")
@@ -181,6 +203,8 @@ def create_portal(store, wizard=None, *, metadata=None):
     app.router.add_get("/", root)
     app.router.add_get("/setup", setup)
     app.router.add_get("/api/status", status)
+    app.router.add_get("/api/metadata/status", metadata_status)
+    app.router.add_post(r"/api/metadata/{id:[0-9]+}", metadata_override)
     app.router.add_get(r"/watch/{id:[0-9]+}", title_details)
     app.router.add_get(r"/api/movie/{id:[0-9]+}", title_details)
     app.router.add_static("/cinema/", STATIC / "cinema")

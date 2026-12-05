@@ -65,7 +65,7 @@
     <div class="dialog-content">
       <h2 id="detailTitle"></h2>
       <p id="detailMeta" class="metadata"></p>
-      <p id="description"></p>
+      <p id="description"></p><details class="match-panel"><summary>Correct movie match</summary><label>IMDb title ID<input id="matchId" placeholder="tt0133093"></label><button id="matchMovie" type="button">Match title</button><p id="matchStatus" role="status"></p></details>
       <a id="detailImdb" target="_blank" rel="noopener noreferrer" hidden>IMDb details ↗</a>
       <div class="actions">
         <button class="primary" id="play">▶ Watch now</button>
@@ -84,7 +84,7 @@
         <button type="button" id="manageBots">Manage bots</button>
         <button type="button" id="logout">Sign out</button>
       </form>
-      <p id="status" role="status"></p>
+      <button id="metadataCheck" type="button">Check metadata providers</button><p id="metadataStatus" role="status"></p><p id="status" role="status"></p>
     </div>
   </dialog>
 </body>

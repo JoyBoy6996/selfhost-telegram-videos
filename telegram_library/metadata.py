@@ -24,7 +24,7 @@ def normalized(value):
 
 def identify(filename, override=None):
     name = Path(filename).stem.replace("_", " ").replace(".", " ")
-    name = re.sub(r"^\s*(?:movies4u|movierulz|ibomma|moviezwap|www\s+movies4u)\s*[- ]*", "", name, flags=re.I)
+    name = re.sub(r"^\s*(?:(?:@\s*)?(?:tg\b|telegram\b|movies4u\b|movierulz\b|ibomma\b|moviezwap\b|uhd\d+\b|www\b)[\s@\-\[\]]*)+", "", name, flags=re.I)
     explicit = IMDB.search(name)
     episode = EPISODE.search(name)
     name = name[:episode.start()] if episode else name
@@ -52,6 +52,7 @@ class Metadata:
         self.slots = asyncio.Semaphore(3)
         self.retry_at = 0
         self.session = None
+        self.manual = {}
 
     async def request(self, **params):
         if time.monotonic() < self.retry_at:
@@ -120,6 +121,22 @@ class Metadata:
                     values.pop("poster")
             return values
 
+    async def diagnostics(self):
+        status = {"tmdb": "not configured", "omdb": "not configured"}
+        if self.tmdb_token:
+            try:
+                data = await self.tmdb_request("configuration")
+                status["tmdb"] = "connected" if data.get("images") else "request rejected"
+            except (aiohttp.ClientError, TimeoutError, ValueError):
+                status["tmdb"] = "network or response error"
+        if self.key:
+            try:
+                data = await self.request(i="tt0133093")
+                status["omdb"] = "connected" if data.get("Response") == "True" else "request rejected"
+            except ProviderUnavailable:
+                status["omdb"] = "unavailable, invalid key, quota or cooldown"
+        return status
+
     async def tmdb_request(self, path, **params):
         if self.session is None:
             self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4))
@@ -173,7 +190,7 @@ class Metadata:
         return result
 
     async def resolve(self, row):
-        override = self.overrides.get(str(row["id"]))
+        override = self.manual.get(str(row["id"])) or self.overrides.get(str(row["id"]))
         if not (self.key or self.tmdb_token) or (not override and not row["mime"].startswith("video/") and not row.get("playback_id")):
             return {}
         key = identify(row["title"], override)
