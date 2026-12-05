@@ -1,23 +1,29 @@
 # Telegram Streaming
 
-**A private, self-hosted cinema powered by Telegram.**
+**Your Telegram channel. Your private cinema.**
 
-Browse your channel's media through an artwork-led library, group movie versions and series episodes, and stream or download original files without maintaining a separate media server full of video files.
+A self-hosted media library that turns a Telegram channel into a browsable streaming experience. Discover films and series, resume playback, and download original uploads without storing a second copy of your video collection on the server.
 
-[Live instance](https://selfhost-telegram-videos.onrender.com/) · [GitHub Actions](https://github.com/JoyBoy6996/selfhost-telegram-videos/actions)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Release](https://img.shields.io/badge/release-V7.1%20RC-555555)
+![Docker](https://img.shields.io/badge/Docker-supported-2496ED?logo=docker&logoColor=white)
 
-> Current release candidate: V7.1 — Production Stabilization. Designed for a single administrator and private use. Deployment and browser compatibility vary; see the verification notes below.
+[Quick start](#quick-start) · [Deployment](#deployment) · [Playback](#library-and-playback) · [Operations](#administration-and-maintenance) · [CI results](https://github.com/JoyBoy6996/selfhost-telegram-videos/actions)
+
+> **V7.1 — Production Stabilization:** single-administrator, private-use deployment. Automated checks have passed; live browser, deployment and recovery verification remain release gates.
 
 ## Features
 
-- Mobile-first dark interface, cinematic artwork, bottom navigation, compact filters and movie detail sheets.
-- Grouped movies, parts, quality variants and series episodes, with individual watch and download actions.
-- Search, title sorting, filename-based quality/language/year filters, browser-local favorites and playback history.
-- HTTP range streaming from Telegram through a bot pool, with admission limits and retry handling.
-- Custom overlay player, seeking, speed, fullscreen, resume positions and native controls fallback.
-- Optional local FFmpeg compatibility copies and temporary external-player links.
-- TMDB and OMDb metadata, posters, descriptions and manual IMDb matching.
-- Authenticated administration, indexing and worker metrics, session revocation, Render and Docker deployment.
+| Area | Capabilities |
+| --- | --- |
+| Cinema library | Artwork-led dark interface, mobile navigation, grouped films, parts and episodes |
+| Discovery | Search, sorting, quality/language/year filters, local favorites and watch history |
+| Streaming | Telegram-backed HTTP range requests, bounded bot pool, original downloads |
+| Player | Resume, seeking, speed, fullscreen, recovery and native controls |
+| Compatibility | Optional local FFmpeg preparation and revocable external-player links |
+| Metadata | TMDB, OMDb and manual IMDb matching |
+| Administration | Indexing, worker health, RAM, CPU, media throughput and session revocation |
+| Deployment | Local environment wizard, Render, Docker and manual SQLite backups |
 
 ## Architecture
 
@@ -36,7 +42,13 @@ Python, aiohttp, Telethon and SQLite power the backend. The frontend uses HTML, 
 
 ## Quick start
 
-Requirements: Python 3.12 recommended, a Telegram account, API credentials from [my.telegram.org](https://my.telegram.org/), a channel and bot tokens from BotFather. Add the bots to your channel before setup.
+### Prerequisites
+
+- Python 3.12 (recommended)
+- Telegram account and API credentials from [my.telegram.org](https://my.telegram.org/)
+- A channel and authorized bots created through BotFather
+
+### Install and configure
 
 ```sh
 git clone https://github.com/JoyBoy6996/selfhost-telegram-videos.git
@@ -47,7 +59,7 @@ python -m telegram_library.env_setup
 
 The local wizard requests Telegram credentials, phone verification, optional 2FA, channel and comma-separated bot tokens. It verifies access and writes `.env` atomically. Private channels may require a new post during bot verification.
 
-Never commit, share or publish the generated environment file. It contains sensitive account and bot session credentials.
+> **Important:** Never commit or share the generated `.env` file. It contains sensitive account and bot session credentials.
 
 ## Configuration
 
@@ -152,7 +164,17 @@ The service is designed to check new posts approximately every five minutes and 
 - Rotate exposed credentials and revoke sessions when needed.
 - Application access logging is disabled to reduce bearer URL leakage; upstream proxy logs may still contain them.
 
-See [operations notes](deploy/OPERATIONS.md) for additional deployment context.
+### Database backups
+
+Stop database writers before creating a coordinated snapshot. From a trusted shell with access to the data directory:
+
+```sh
+python -m telegram_library.backup /var/data /secure/backups/library-backup
+```
+
+The destination must not exist. The utility verifies both SQLite snapshots; it does not copy media or environment secrets. Keep backups private and store the environment separately in encrypted storage.
+
+See [deployment and recovery instructions](deploy/OPERATIONS.md) for restoration and release checks.
 
 ## Development and verification
 
@@ -161,7 +183,7 @@ python -m compileall telegram_library
 python -m pytest -q
 ```
 
-The repository includes a GitHub Actions test workflow. Check the actual workflow results before deployment. V7.1 includes Python tests, HTML contract checks and a JavaScript syntax workflow. Browser playback, Docker deployment, load testing and live recovery still require manual verification.
+The repository includes Python and frontend GitHub Actions workflows. Both passed for the Phase 6 release candidate. Check the latest workflow results before deployment. V7.1 includes Python tests, HTML contract checks and a JavaScript syntax workflow. Browser playback, Docker deployment, load testing and live recovery still require manual verification.
 
 Known limitations: browser codec support, filename-based filters and grouping, browser-local favorites, no adaptive transcoding, no automatic backups, and history based on saved progress rather than a complete activity log.
 
