@@ -6,7 +6,7 @@ Browse your channel's media through an artwork-led library, group movie versions
 
 [Live instance](https://selfhost-telegram-videos.onrender.com/) · [GitHub Actions](https://github.com/JoyBoy6996/selfhost-telegram-videos/actions)
 
-> Current release: V7 — Cinematic Experience. Designed for a single administrator and private use. Deployment and browser compatibility vary; see the verification notes below.
+> Current release candidate: V7.1 — Production Stabilization. Designed for a single administrator and private use. Deployment and browser compatibility vary; see the verification notes below.
 
 ## Features
 
@@ -123,7 +123,7 @@ No live FFmpeg transcoding runs on Render.
 
 ### External player
 
-On the Watch page, expand playback compatibility, create an external link and paste it into VLC's Open Network Stream dialog. Links are designed to expire after four hours and can be revoked. Treat them as private bearer credentials; hosting proxies may log URLs. Do not share them.
+On the Watch page, expand playback compatibility, create an external link and paste it into VLC's Open Network Stream dialog. Links expire after at most four hours, require the issuing session to remain valid, and can be revoked. Treat them as private bearer credentials; hosting proxies may log URLs. Do not share them.
 
 ## Metadata
 
@@ -141,7 +141,7 @@ Metadata provided by [TMDB](https://www.themoviedb.org/) and [OMDb](https://www.
 
 ## Administration and maintenance
 
-Open Settings → Admin dashboard ( /admin ) to view catalogue counts, indexing progress, bot worker health, stream counters, cooldowns, storage and uptime. Maintenance actions include catalogue refresh and revoking sessions or external links.
+Open Settings → Admin dashboard ( /admin ) to view catalogue counts, indexing progress, bot worker health, stream counters, cooldowns, storage, uptime, process RAM/CPU, container memory where available, and media throughput. Media byte counters reset on restart and are not billing metrics. Maintenance actions include catalogue refresh and revoking sessions or external links.
 
 The service is designed to check new posts approximately every five minutes and reconcile edits/deletions with periodic full scans. Refresh catalogue requests a full scan manually.
 
@@ -161,7 +161,7 @@ python -m compileall telegram_library
 python -m pytest -q
 ```
 
-The repository includes a GitHub Actions test workflow. Check the actual workflow results before deployment. V7 has been committed, but this documentation update does not establish that every feature, browser layout, Docker build or live playback path has passed testing.
+The repository includes a GitHub Actions test workflow. Check the actual workflow results before deployment. V7.1 includes Python tests, HTML contract checks and a JavaScript syntax workflow. Browser playback, Docker deployment, load testing and live recovery still require manual verification.
 
 Known limitations: browser codec support, filename-based filters and grouping, browser-local favorites, no adaptive transcoding, no automatic backups, and history based on saved progress rather than a complete activity log.
 
@@ -177,5 +177,6 @@ Known limitations: browser codec support, filename-based filters and grouping, b
 | V5 | Intelligent library, filters and history |
 | V6 | Administration and Docker |
 | V7 | Mobile-first cinematic visual overhaul |
+| V7.1 | Bot recovery, security, playback, monitoring, frontend checks and backup tooling |
 
 Use only media you are authorized to access and distribute.

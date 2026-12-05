@@ -1,19 +1,32 @@
-# Render deployment
+# Deployment and recovery
 
-Use a Render Blueprint linked to the repository containing render.yaml. The blueprint requests one paid web service and a persistent disk mounted at /var/data. Enter WEB_USER, WEB_PASSWORD_1 and WEB_PASSWORD_2 as dashboard secrets. The blueprint generates SETUP_SECRET. Preserve this secret in your password manager. Restoring encrypted setup data requires the same key.
+Use the Render Blueprint and local environment setup described in the README. Import the generated environment into Render, keep SETUP_SECRET stable, and mount persistent storage at /var/data with DATA_DIR=/var/data. Never publish the environment or database backups. Use /healthz for liveness and /readyz for readiness. Deploys interrupt active streams.
 
-Open the service's HTTPS URL. Enter the username and both passwords. On first use, enter a library title, Telegram API ID, API hash and international phone number. Enter the Telegram login code and, when requested, the Telegram two-step verification password. Select a channel from the account's dialogs or enter its unique title, marked channel ID or @username. For duplicate names use the marked ID.
+## Backup
 
-Add an authorized bot to the channel in Telegram and submit its token in the wizard. For a fresh private-channel peer, publish a test post while verification is running. Repeat for additional bots, then select Finish setup. The initial scan runs in the web service. Refresh catalogue starts a new scan and keeps the previous catalogue readable until completion. Uploaded files appear regardless of extension. Browser playback depends on the video container and codecs. Every indexed file can be downloaded.
+Stop the service or otherwise stop all database writers before making a coordinated backup. Run from a trusted shell with access to the data directory:
 
-The persistent disk holds portal.db and catalogue.db. portal.db contains encrypted setup data and hashes of browser session tokens. Login codes and Telegram two-step passwords are transient. Web login uses a secure browser-session cookie with a 24-hour server-side expiry. Changing any web login credential invalidates existing browser sessions on restart. Changing SETUP_SECRET requires recovering or replacing the encrypted setup state.
+```sh
+python -m telegram_library.backup /var/data /secure/backups/library-2026-12-05
+```
 
-Use /healthz for Render health checks. /api/metrics requires an authenticated browser session. A deploy interrupts active streams on this single-instance service. Reopening the library after startup reuses the saved Telegram setup. A restart during an OTP challenge requires requesting a new code.
+The destination must not exist. The command creates verified SQLite snapshots of portal.db and catalogue.db, not media or environment secrets. Store the environment separately in encrypted storage. Backups contain private catalogue information and session records; protect access. This is manual tooling, not a scheduled backup service.
 
-## Backup and recovery
+## Restore
 
-Take consistent SQLite backups of both databases during a quiet period using SQLite's backup API, or stop all writers and copy the entire data directory with any sidecar files. Protect the backup and keep a separate backup of SETUP_SECRET. Restore both databases and the matching key together, preserving the current files separately. Verify the restored catalogue and portal with SQLite integrity_check before starting the application. Browser session records also belong to the backup. Rotate a web password after restoring to invalidate previously issued browser sessions.
+Stop the service. Keep the existing data directory intact as a rollback copy. Verify both backup databases using SQLite integrity_check. Copy both snapshot files into a fresh data directory with no old WAL or SHM sidecars. Use the matching channel, SETUP_SECRET and environment configuration. Delete restored browser sessions before starting:
 
-## Existing installations
+```sh
+python -c "import sqlite3; c=sqlite3.connect('/var/data/portal.db'); c.execute('DELETE FROM sessions'); c.commit(); c.close()"
+```
 
-Portal setup uses its own encrypted Telegram sessions. An existing catalogue for the same channel can be reused when placed under DATA_DIR; complete the web wizard once to authorize the new sessions. The standalone python -m telegram_library.index and python -m telegram_library.provision commands use separate local session files. For a systemd installation, configure the same portal secrets in .env and serve the loopback app through an HTTPS reverse proxy.
+Start the service, verify readiness, sign in, check catalogue and history, then test playback and download. If recovery fails, stop the service and return to the previous directory. Metadata cache can be rebuilt. Do not restore over live databases.
+
+## Release gate
+
+- Python tests and frontend syntax checks pass.
+- Verify mobile and desktop login, search, details, playback, seeking, native controls and external link revocation.
+- Verify admin resource metrics and catalogue refresh.
+- Verify a backup and restore on a separate test installation.
+- Confirm Docker build and deployment readiness.
+- Only mark stable after these checks. CI alone does not prove live playback.
