@@ -8,7 +8,7 @@ from telethon import TelegramClient, errors, types, utils
 from telethon.sessions import StringSession
 
 from telegram_library.config import BotSettings, _tokens
-from telegram_library.db import init
+from telegram_library.db import init, completed_catalogue
 from telegram_library.index import index_channel
 from telegram_library.pool import Pool, start_verified_bot
 from telegram_library.provision import channel_peer
@@ -39,6 +39,7 @@ class Wizard:
         self.scanned = self.indexed = 0
         self.retry_at = 0
         self.last_code = 0
+        self.failures = 0
 
     def client(self, record, **options):
         return self.client_type(SavedSession(record), self.state["api_id"], self.state["api_hash"],
@@ -196,6 +197,10 @@ class Wizard:
             except Exception as exc:
                 self.error = f"Catalogue initialization failed ({type(exc).__name__}). Check DATA_DIR and channel configuration."
                 return
+        if getattr(self.store, "env_mode", False) and self.state["step"] == "indexing":
+            if await completed_catalogue(self.db, self.state["channel_id"]):
+                self.save("ready")
+                incremental = True
         self.scanned = self.indexed = 0
         def progress(scanned, indexed):
             self.scanned, self.indexed = scanned, indexed
@@ -208,6 +213,7 @@ class Wizard:
                 self.state["last_full_scan"] = time.time()
             self.state.pop("refresh_pending", None)
             self.save("ready")
+            self.failures = 0
         except errors.FloodWaitError as exc:
             self.retry_at = max(self.retry_at, time.monotonic() + exc.seconds)
             self.error = f"Telegram paused indexing for {exc.seconds} seconds."
@@ -221,9 +227,19 @@ class Wizard:
 
     async def auto_index(self):
         while True:
-            await asyncio.sleep(300)
-            if (self.state["step"] == "ready" and not self.lock.locked()
-                    and time.monotonic() >= self.retry_at):
+            await asyncio.sleep(30)
+            if self.lock.locked() or (self.job and not self.job.done()) or time.monotonic() < self.retry_at:
+                continue
+            step = self.state["step"]
+            if step == "indexing" and getattr(self.store, "env_mode", False):
+                self.failures += 1
+                self.retry_at = time.monotonic() + min(300, 15 * 2 ** min(self.failures, 5))
+                self.launch()
+            elif step == "ready":
+                now = time.monotonic()
+                if now < getattr(self, "_next_sync", 0):
+                    continue
+                self._next_sync = now + 300
                 recent_full = time.time() - self.state.get("last_full_scan", 0) < 86400
                 self.launch(incremental=recent_full)
 

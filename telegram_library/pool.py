@@ -120,7 +120,7 @@ class Pool:
                     continue
                 try:
                     await self._connect(worker)
-                except OSError:
+                except (OSError, RuntimeError):
                     self._backoff(worker)
                 except FloodWaitError as exc:
                     self._cooldown_until = self._clock() + exc.seconds
@@ -153,8 +153,8 @@ class Pool:
                     self._backoff(worker)
                     raise self._busy(max(1, math.ceil(worker.retry_at - self._clock())))
                 except RuntimeError:
-                    self._ready = False
-                    raise
+                    self._backoff(worker)
+                    raise self._busy(max(1, math.ceil(worker.retry_at - self._clock())))
                 if self._cooldown_until > self._clock():
                     raise self._busy(math.ceil(self._cooldown_until - self._clock()), cooldown=True)
             yield worker.client, worker.peer
@@ -167,6 +167,9 @@ class Pool:
             raise
         finally:
             worker.active = False
+
+    def available(self):
+        return self._ready and any(w.peer is not None for w in self._workers)
 
     async def close(self) -> None:
         self._ready = False

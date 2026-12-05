@@ -1,6 +1,6 @@
 """Cookie-authenticated Render application and first-run setup routes."""
 import asyncio
-from collections import Counter, deque
+from collections import Counter, deque, OrderedDict
 from pathlib import Path
 import time
 
@@ -25,6 +25,7 @@ def create_portal(store, wizard=None, *, metadata=None):
     if metadata and hasattr(store, 'tmdb_token'):
         metadata.tmdb_token = store.tmdb_token
     attempts = deque()
+    clients = OrderedDict()
     counters = Counter(incomplete_responses=0)
 
     def result(value, status=200):
@@ -36,7 +37,7 @@ def create_portal(store, wizard=None, *, metadata=None):
             # Cross-origin forms cannot set this header; the service grants no CORS access.
             if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
                 return result({"error": "Invalid request."}, 403)
-        public = {"/healthz", "/login", "/cinema/style.css", "/cinema/library.css", "/cinema/spatial.css", "/cinema/spatial.js", "/cinema/motion.js", "/cinema/art/orbit.svg"}
+        public = {"/healthz", "/readyz", "/login", "/cinema/style.css", "/cinema/library.css", "/cinema/spatial.css", "/cinema/spatial.js", "/cinema/motion.js", "/cinema/art/orbit.svg"}
         if request.path not in public and not store.valid(request.cookies.get(COOKIE)):
             if request.path in {"/", "/setup"} or request.path.startswith("/watch/"):
                 raise web.HTTPFound("/login")
@@ -54,9 +55,20 @@ def create_portal(store, wizard=None, *, metadata=None):
         now = time.monotonic()
         while attempts and attempts[0] <= now - 60:
             attempts.popleft()
-        if len(attempts) >= 15:
-            return result({"error": "Too many attempts. Try again in a minute."}, 429)
+        # Do not trust arbitrary forwarded headers. Render's proxy may share a peer.
+        peer = request.remote or "unknown"
+        bucket = clients.setdefault(peer, deque())
+        clients.move_to_end(peer)
+        while len(clients) > 2048:
+            clients.popitem(last=False)
+        while bucket and bucket[0] <= now - 60:
+            bucket.popleft()
+        if len(attempts) >= 120 or len(bucket) >= 15:
+            response = result({"error": "Too many attempts. Try again in a minute."}, 429)
+            response.headers["Retry-After"] = "60"
+            return response
         attempts.append(now)
+        bucket.append(now)
         try:
             form = await request.json()
         except ValueError:
@@ -188,6 +200,11 @@ def create_portal(store, wizard=None, *, metadata=None):
     async def health(request):
         return web.Response(text="ok")
 
+    async def readiness(request):
+        ready = wizard.state["step"] == "ready" and wizard.pool is not None and wizard.pool.available()
+        return web.Response(text="ready" if ready else "not ready", status=200 if ready else 503,
+                            headers=PRIVATE_HEADERS)
+
     async def lifecycle(application):
         if wizard.state["step"] in {"indexing", "ready"}:
             wizard.launch(index=wizard.state["step"] == "indexing" or wizard.state.get("refresh_pending", False))
@@ -203,6 +220,7 @@ def create_portal(store, wizard=None, *, metadata=None):
 
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/healthz", health)
+    app.router.add_get("/readyz", readiness)
     app.router.add_get("/login", login)
     app.router.add_post("/login", login)
     app.router.add_post("/logout", logout)

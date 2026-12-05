@@ -139,3 +139,10 @@ async def catalogue(db_path: str | Path, query: str = "", before: int | None = N
             if not playback or row["playback_id"] is None:
                 row.pop("playback_id")
         return rows
+
+
+async def completed_catalogue(db_path, channel_id):
+    if not Path(db_path).is_file():
+        return False
+    await init(db_path, channel_id)
+    return await scan_cursor(db_path) is not None
