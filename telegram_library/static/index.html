@@ -51,7 +51,7 @@
         <h2 id="libraryTitle">Explore the library</h2>
         <span id="count"></span>
       </div>
-      <section id="resumeRail" hidden aria-labelledby="resumeHeading"><h3 id="resumeHeading">Continue watching</h3><div id="resumeCards" class="rail-track"></div></section><div id="cards" class="cards"></div>
+      <div class="library-filters"><label>Sort<select id="sort"><option value="newest">Recently added</option><option value="oldest">Oldest first</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label><label>Quality<select id="quality"><option value="">Any</option><option>480p</option><option>720p</option><option>1080p</option><option>2160p</option><option>4k</option></select></label><label>Language<select id="language"><option value="">Any</option><option value="telugu">Telugu</option><option value="hindi">Hindi</option><option value="tamil">Tamil</option><option value="english">English</option><option value="malayalam">Malayalam</option><option value="kannada">Kannada</option></select></label><label>Year<input id="year" type="text" inputmode="numeric" maxlength="4" placeholder="Any"></label><button id="resetFilters">Reset filters</button><button id="historyButton">Watch history</button></div><section id="resumeRail" hidden aria-labelledby="resumeHeading"><h3 id="resumeHeading">Continue watching</h3><div id="resumeCards" class="rail-track"></div></section><div id="cards" class="cards"></div>
       <p id="empty" role="status">Loading catalogue…</p>
       <button id="catalogueEnd" type="button" hidden>Load more titles</button>
     </section>
@@ -88,5 +88,5 @@
       <button id="metadataCheck" type="button">Check metadata providers</button><p id="metadataStatus" role="status"></p><p id="status" role="status"></p>
     </div>
   </dialog>
-</body>
+<dialog id="historyDialog" aria-labelledby="historyTitle"><button class="close" aria-label="Close history">×</button><div class="dialog-content"><h2 id="historyTitle">Watch history</h2><button id="clearHistory">Clear history</button><p id="historyStatus" role="status"></p><div id="historyItems"></div></div></dialog></body>
 </html>

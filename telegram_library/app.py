@@ -39,8 +39,23 @@ async def movies(request: web.Request) -> web.Response:
         rows = await catalogue(request.app[DATABASE_PATH_KEY], limit=-1, playback=True)
         groups = group_rows(rows)
         import json
-        entries = select_groups(groups, request.query.get("q", ""), before, kind,
-                                set(json.loads(saved)) if saved is not None else None)
+        sort = request.query.get("sort", "newest")
+        quality = request.query.get("quality", "")
+        language = request.query.get("language", "")
+        year = request.query.get("year", "")
+        try:
+            offset = int(request.query.get("offset", "0"))
+            if not 0 <= offset <= 1000000 or sort not in {"newest", "oldest", "az", "za"}:
+                raise ValueError
+            if quality not in {"", "480p", "720p", "1080p", "2160p", "4k"} or language not in {"", "telugu", "hindi", "tamil", "english", "malayalam", "kannada"}:
+                raise ValueError
+            if year and (len(year) != 4 or not year.isascii() or not year.isdecimal()):
+                raise ValueError
+        except ValueError:
+            raise web.HTTPBadRequest(text="Invalid library filter") from None
+        entries = select_groups(groups, request.query.get("q", "")[:256], before, kind,
+                                set(json.loads(saved)) if saved is not None else None,
+                                sort=sort, quality=quality, language=language, year=year, offset=offset)
         return web.json_response(entries, headers=PRIVATE_HEADERS)
     entries = await catalogue(request.app[DATABASE_PATH_KEY], request.query.get("q", ""), before,
                               kind=kind, saved=saved, limit=48 if cinema else 200, playback=cinema)

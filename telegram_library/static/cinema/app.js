@@ -396,7 +396,11 @@ async function loadCatalogue(reset = true) {
   loading = true;
   sentinel.disabled = true;
   const params = new URLSearchParams({view: 'cinema', grouped: '1', q: $('#search').value.trim()});
-  if (cursor !== null) params.set('before', cursor);
+  params.set('offset', String(reset ? 0 : items.length));
+  for (const key of ['sort','quality','language','year']) {
+    const value = $('#'+key).value.trim();
+    if (value && (key !== 'year' || /^\d{4}$/.test(value))) params.set(key,value);
+  }
   if (filter !== 'All') params.set('kind', filter);
   if (onlySaved) params.set('saved', [...saved].filter(id => /^[0-9]{1,18}$/.test(id)).join(','));
   try {
@@ -465,3 +469,23 @@ document.querySelector('#metadataCheck').addEventListener('click',async()=>{cons
 document.querySelector('#matchMovie').addEventListener('click',async()=>{const id=document.querySelector('#detail').dataset.movieId;const value=document.querySelector('#matchId').value.trim();const out=document.querySelector('#matchStatus');out.textContent='Matching…';try{const r=await fetch('/api/metadata/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json','X-Library-Request':'1'},body:JSON.stringify({imdb:value})});const data=await r.json();if(!r.ok)throw Error(data.error||'Match failed');const m=data.metadata||{};if(!m.title)throw Error('No metadata returned. Check provider status.');document.querySelector('#detailTitle').textContent=m.title;document.querySelector('#description').textContent=m.description||'No description available.';if(safe(m.poster))document.querySelector('#detailArt').style.backgroundImage=imageLayer(m.poster);out.textContent='Matched for this server session.'}catch(e){out.textContent=e.message}});
 
 fetch('/api/status').then(r=>r.ok?r.json():null).then(s=>{if(!s)return;if(s.environmentManaged){document.querySelector('#manageBots').hidden=true;const note=document.createElement('p');note.textContent='Telegram and bots are configured in the deployment environment.';document.querySelector('#config').append(note)}if(s.title){document.title=s.title;document.querySelectorAll('.wordmark').forEach(el=>{el.textContent=s.title})}}).catch(()=>{});
+
+for(const key of ['sort','quality','language','year']) $('#'+key).addEventListener('change',reload);
+$('#resetFilters').onclick=()=>{ $('#sort').value='newest';for(const key of ['quality','language','year','search'])$('#'+key).value='';reload() };
+async function showHistory(){
+ const list=$('#historyItems'),status=$('#historyStatus');
+ list.replaceChildren();status.textContent='Loading history…';
+ try{
+  const rows=await api('/api/history');
+  for(const row of rows){
+   const a=document.createElement('a');a.className='resume-card';a.href='/watch/'+encodeURIComponent(row.id);
+   const title=document.createElement('strong');title.textContent=cleanMovieTitle(row.title);
+   const progress=document.createElement('progress');progress.max=row.duration;progress.value=row.position;
+   const time=document.createElement('small');time.textContent=Math.floor(row.position/60)+' min watched';
+   a.append(title,progress,time);list.append(a);
+  }
+  status.textContent=rows.length?'':'No watch history yet.';
+ }catch(e){status.textContent=e.message}
+}
+$('#historyButton').onclick=()=>{$('#historyDialog').showModal();showHistory()};
+$('#clearHistory').onclick=async()=>{if(!confirm('Clear all watch history?'))return;try{await api('/api/history/clear','POST');localStorage.removeItem('ts-resume-v1');$('#resumeCards').replaceChildren();$('#resumeRail').hidden=true;showHistory()}catch(e){$('#historyStatus').textContent=e.message}};

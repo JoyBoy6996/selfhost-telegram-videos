@@ -195,6 +195,21 @@ def create_portal(store, wizard=None, *, metadata=None):
             store.db.execute("INSERT OR REPLACE INTO playback_progress VALUES (?,?,?,?)", (mid, position, duration, time.time()))
         return result({"saved": True})
 
+    async def history(request):
+        rows = store.db.execute("SELECT media_id,position,duration,updated FROM playback_progress WHERE position >= 5 ORDER BY updated DESC LIMIT 100").fetchall()
+        entries = []
+        if wizard.state["step"] == "ready":
+            for mid, position, duration, updated in rows:
+                row = await movie_details(wizard.db, mid)
+                if row:
+                    entries.append({**row, "position": position, "duration": duration, "updated": updated})
+        return result(entries)
+
+    async def clear_history(request):
+        with store.db:
+            store.db.execute("DELETE FROM playback_progress")
+        return result({"cleared": True})
+
     async def variants(request):
         from telegram_library.db import catalogue
         from telegram_library.grouping import group_rows
@@ -315,6 +330,8 @@ def create_portal(store, wizard=None, *, metadata=None):
     app.router.add_get("/setup", setup)
     app.router.add_get("/api/status", status)
     app.router.add_get("/api/metadata/status", metadata_status)
+    app.router.add_get("/api/history", history)
+    app.router.add_post("/api/history/clear", clear_history)
     app.router.add_get(r"/api/progress/{id:[0-9]+}", progress)
     app.router.add_post(r"/api/progress/{id:[0-9]+}", progress)
     app.router.add_get(r"/api/variants/{id:[0-9]+}", variants)
