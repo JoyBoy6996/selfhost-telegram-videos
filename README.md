@@ -1,56 +1,181 @@
 # Telegram Streaming
 
-Private single-admin media library. Website login uses WEB_USER, WEB_PASSWORD_1 and WEB_PASSWORD_2.
+**A private, self-hosted cinema powered by Telegram.**
 
-## Configure locally
+Browse your channel's media through an artwork-led library, group movie versions and series episodes, and stream or download original files without maintaining a separate media server full of video files.
 
-Install Python dependencies, then run:
+[Live instance](https://selfhost-telegram-videos.onrender.com/) · [GitHub Actions](https://github.com/JoyBoy6996/selfhost-telegram-videos/actions)
+
+> Current release: V7 — Cinematic Experience. Designed for a single administrator and private use. Deployment and browser compatibility vary; see the verification notes below.
+
+## Features
+
+- Mobile-first dark interface, cinematic artwork, bottom navigation, compact filters and movie detail sheets.
+- Grouped movies, parts, quality variants and series episodes, with individual watch and download actions.
+- Search, title sorting, filename-based quality/language/year filters, browser-local favorites and playback history.
+- HTTP range streaming from Telegram through a bot pool, with admission limits and retry handling.
+- Custom overlay player, seeking, speed, fullscreen, resume positions and native controls fallback.
+- Optional local FFmpeg compatibility copies and temporary external-player links.
+- TMDB and OMDb metadata, posters, descriptions and manual IMDb matching.
+- Authenticated administration, indexing and worker metrics, session revocation, Render and Docker deployment.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser --> Portal[aiohttp portal]
+    Portal --> DB[(SQLite)]
+    Portal --> Pool[Telegram bot pool]
+    Pool --> Channel[Private Telegram channel]
+    Portal --> Metadata[TMDB / OMDb]
+    CLI[Local setup CLI] --> Env[Private environment]
+    Env --> Portal
+```
+
+Python, aiohttp, Telethon and SQLite power the backend. The frontend uses HTML, CSS and JavaScript. Original media remains in Telegram; local database storage holds catalogue and application state.
+
+## Quick start
+
+Requirements: Python 3.12 recommended, a Telegram account, API credentials from [my.telegram.org](https://my.telegram.org/), a channel and bot tokens from BotFather. Add the bots to your channel before setup.
 
 ```sh
+git clone https://github.com/JoyBoy6996/selfhost-telegram-videos.git
+cd selfhost-telegram-videos
 python -m pip install -r requirements.lock
 python -m telegram_library.env_setup
 ```
 
-Enter your Telegram API credentials, phone, verification code and optional 2FA password locally. Select a channel and enter comma-separated bot tokens. Add bots to the channel before running setup; private channels may require publishing a new post during bot verification. The script verifies access and writes .env atomically. Never commit or share .env: it contains account and bot session credentials.
+The local wizard requests Telegram credentials, phone verification, optional 2FA, channel and comma-separated bot tokens. It verifies access and writes `.env` atomically. Private channels may require a new post during bot verification.
 
-## Deploy
+Never commit, share or publish the generated environment file. It contains sensitive account and bot session credentials.
 
-Import the generated .env values into Render's Environment settings (not GitHub). Keep DATA_DIR=/var/data if a persistent disk is attached; otherwise use a writable directory. Keep the generated SETUP_SECRET stable. Start command: python -m telegram_library. The server automatically connects and indexes on startup. Sign in with the three WEB credentials. No browser Telegram authentication is needed. If a Telegram session expires, rerun local setup and replace the environment values. Changing channels requires a fresh catalogue database or separate DATA_DIR. Without a persistent disk the catalogue is rebuilt and website sessions may expire on restart.
+## Configuration
 
-Local browser access requires HTTPS because the website cookie is secure. Tests: python -m pytest -q.
+Use the generated values and refer to [the environment example](.env.example).
 
-## Browser-friendly playback copies
+| Variable | Purpose |
+| --- | --- |
+| `WEB_USER`, `WEB_PASSWORD_1`, `WEB_PASSWORD_2` | Website login credentials |
+| `SETUP_SECRET` | Stable application secret |
+| `TITLE` | Library name |
+| `API_ID`, `API_HASH`, `SESSION_STRING` | Telegram user credentials and session |
+| `CHANNEL_ID`, `CHANNEL_ACCESS_HASH` | Source channel |
+| `BOT_TOKENS`, `BOT_SESSIONS` | Bot pool credentials and sessions |
+| `TMDB_ACCESS_TOKEN` | Optional TMDB API Read Access Token (v4, without Bearer prefix) |
+| `OMDB_API_KEY` | Optional OMDb API key |
+| `IMDB_OVERRIDES` | Optional JSON mapping of message IDs to IMDb IDs |
+| `MAX_STREAMS` | Concurrent stream limit, default 2 |
+| `DATA_DIR` | Writable application data directory |
 
-Install FFmpeg and FFprobe on your own machine. Find the original Telegram message ID from the final number in its post link. For example, for message ID 42, run:
+The two website passwords are not independent second-factor authentication. Use strong, unique credentials and HTTPS.
+
+## Deployment
+
+### Render
+
+1. Create a web service from this repository or use [render.yaml](render.yaml).
+2. Import the generated environment values into Render's Environment settings, not GitHub.
+3. Build command: `pip install -r requirements.lock`.
+4. Start command: `python -m telegram_library`.
+5. Attach persistent storage at `/var/data` and set `DATA_DIR=/var/data` if using the supplied disk configuration.
+6. Deploy, then sign in using the three WEB credentials.
+
+Keep SETUP_SECRET stable. No browser Telegram OTP setup is required. If a Telegram session expires, rerun local setup and replace the environment values. Changing channels requires a separate data directory or fresh catalogue database.
+
+### Docker
 
 ```sh
-python -m telegram_library.prepare_video "Film.mkv" 42
+docker build -t telegram-library .
+docker run --env-file .env -p 127.0.0.1:8080:8080 -v telegram-data:/data -e DATA_DIR=/data telegram-library
 ```
 
-Upload the resulting `playback-42.mp4` to the same channel as a file and preserve its filename. The catalogue pairs the copy with message 42 and keeps the original as the download. If several copies exist, the latest is used. The tool copies compatible H.264 video and stereo AAC where possible and converts other streams as needed. It includes the first video and first audio track. Conversion runs on your machine.
+Use an HTTPS reverse proxy because login cookies require secure transport. The container runs as a non-root user. The environment file is excluded from the build context.
 
-The server checks for new posts approximately every five minutes while running and reconciles edits and deletions with a full scan approximately once per day. **Refresh catalogue** starts a full scan on demand.
-
-## IMDb-linked metadata
-
-Set `OMDB_API_KEY` in the Render service environment to enable movie and series metadata. The key stays on the server. The library uses [OMDb](https://www.omdbapi.com/), an independent IMDb-linked provider. Review the [terms](https://www.omdbapi.com/legal.htm) and [key limits](https://www.omdbapi.com/apikey.aspx) before enabling it. OMDb lists its free key at 1,000 requests per day and its content under CC BY-NC 4.0.
-
-Including the release year or IMDb ID in the filename improves matching. For an ambiguous or incorrect match, set `IMDB_OVERRIDES` to a JSON mapping such as `{"42":"tt0133093"}`, where 42 is the original Telegram message ID. Playback and downloads work with metadata disabled or unavailable.
-
-
-### V4.1 compatibility
-
-Direct playback remains available. For unsupported audio, install FFmpeg locally and run:
+### Local server
 
 ```sh
-python -m telegram_library.prepare_video movie.mkv 123 --audio-only
+python -m telegram_library
 ```
 
-Replace 123 with the original Telegram message ID. Upload the resulting playback-123.mp4 to the same channel and refresh the catalogue. H.264/yuv420p video is copied unchanged, and unsupported audio tracks are converted to stereo AAC. For incompatible video omit --audio-only to allow full conversion. External player links are private bearer URLs, valid for four hours, revocable from the watch page, and invalidated on restart or logout. Avoid sharing or logging them. No live FFmpeg transcoding runs on Render.
+The default local address is 127.0.0.1:8080. Configure HTTPS for browser authentication.
 
+## Library and playback
 
-### V6 administration and Docker
+Open a movie to choose among available uploads, parts or episodes. Watch starts the selected file; Download preserves the original. Grouping and filters depend on filename conventions, so consistent titles, release years and episode markers help.
 
-Open Settings → Admin dashboard to view worker health, indexing, stream counters, storage and uptime. All sessions and external links can be revoked. Application HTTP access logging is disabled to reduce bearer-link leakage; hosting proxies may still log URLs.
+The player provides overlay controls, fullscreen, keyboard navigation and playback settings. Audio and subtitle selection depend on browser support. Version switching selects an uploaded file rather than adaptive bitrate streaming.
 
-Docker: `docker build -t telegram-library .` then `docker run --env-file .env -p 8080:8080 -v telegram-data:/data -e DATA_DIR=/data telegram-library`. Use HTTPS via a reverse proxy for secure login cookies. Back up the data volume while the service is stopped, and keep the original .env separately in secure storage. Restore only to the same channel configuration. Do not expose the data volume publicly.
+### Unsupported codecs
+
+If a movie has no sound or cannot play, use an external player or prepare a compatible copy locally.
+
+Install FFmpeg and FFprobe. Find the original Telegram message ID from the final number in its post link. For example:
+
+```sh
+python -m telegram_library.prepare_video "Film.mkv" 42 --audio-only
+```
+
+This preserves compatible H.264/yuv420p video and converts unsupported audio tracks to stereo AAC. Compatible stereo AAC is copied. Multiple audio tracks are retained separately. If the video is incompatible, omit --audio-only to allow H.264 conversion. The utility selects the first non-cover video stream and does not preserve subtitle tracks.
+
+Upload the resulting `playback-42.mp4` to the same channel as a file, retaining its filename, then refresh the catalogue. The latest prepared copy is paired with the original message. Original downloads remain available.
+
+No live FFmpeg transcoding runs on Render.
+
+### External player
+
+On the Watch page, expand playback compatibility, create an external link and paste it into VLC's Open Network Stream dialog. Links are designed to expire after four hours and can be revoked. Treat them as private bearer credentials; hosting proxies may log URLs. Do not share them.
+
+## Metadata
+
+Set TMDB_ACCESS_TOKEN and/or OMDB_API_KEY to enable metadata. Keys stay server-side. Include release years or IMDb IDs in filenames to improve matching.
+
+Use the movie details correction panel for a manual match, or configure persistent environment overrides, for example:
+
+```json
+{"42":"tt0133093"}
+```
+
+Check provider connectivity under Library settings. Playback and downloads do not require metadata.
+
+Metadata provided by [TMDB](https://www.themoviedb.org/) and [OMDb](https://www.omdbapi.com/). This product uses the TMDB API but is not endorsed or certified by TMDB. Review provider terms and rate limits before use: [OMDb terms](https://www.omdbapi.com/legal.htm), [OMDb keys](https://www.omdbapi.com/apikey.aspx).
+
+## Administration and maintenance
+
+Open Settings → Admin dashboard ( /admin ) to view catalogue counts, indexing progress, bot worker health, stream counters, cooldowns, storage and uptime. Maintenance actions include catalogue refresh and revoking sessions or external links.
+
+The service is designed to check new posts approximately every five minutes and reconcile edits/deletions with periodic full scans. Refresh catalogue requests a full scan manually.
+
+- /healthz — process liveness.
+- /readyz — catalogue and bot readiness.
+- Back up the data volume while the service is stopped; store the environment file separately and securely.
+- Restore only with the matching channel configuration.
+- Rotate exposed credentials and revoke sessions when needed.
+- Application access logging is disabled to reduce bearer URL leakage; upstream proxy logs may still contain them.
+
+See [operations notes](deploy/OPERATIONS.md) for additional deployment context.
+
+## Development and verification
+
+```sh
+python -m compileall telegram_library
+python -m pytest -q
+```
+
+The repository includes a GitHub Actions test workflow. Check the actual workflow results before deployment. V7 has been committed, but this documentation update does not establish that every feature, browser layout, Docker build or live playback path has passed testing.
+
+Known limitations: browser codec support, filename-based filters and grouping, browser-local favorites, no adaptive transcoding, no automatic backups, and history based on saved progress rather than a complete activity log.
+
+## Release history
+
+| Version | Focus |
+| --- | --- |
+| V1–V2 | Cinematic interface, metadata and local environment setup |
+| V3 | Stability, indexing recovery and readiness |
+| V3.1 | Movie versions, parts and series grouping |
+| V4 | Advanced player and playback progress |
+| V4.1 | Local audio conversion and external playback |
+| V5 | Intelligent library, filters and history |
+| V6 | Administration and Docker |
+| V7 | Mobile-first cinematic visual overhaul |
+
+Use only media you are authorized to access and distribute.
