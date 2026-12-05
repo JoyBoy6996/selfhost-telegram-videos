@@ -20,6 +20,9 @@ COOKIE = "__Host-library"
 def create_portal(store, wizard=None, *, metadata=None):
     wizard = wizard or Wizard(store)
     metadata = metadata or Metadata(store.omdb_key, store.imdb_overrides)
+    env_mode = getattr(store, 'env_mode', False)
+    if metadata and hasattr(store, 'tmdb_token'):
+        metadata.tmdb_token = store.tmdb_token
     attempts = deque()
     counters = Counter(incomplete_responses=0)
 
@@ -77,13 +80,15 @@ def create_portal(store, wizard=None, *, metadata=None):
     async def setup(request):
         if wizard.state["step"] == "ready":
             raise web.HTTPFound("/")
-        return web.FileResponse(STATIC / "setup.html", headers=PRIVATE_HEADERS)
+        return web.FileResponse(STATIC / ("startup.html" if env_mode else "setup.html"), headers=PRIVATE_HEADERS)
 
     async def status(request):
-        return result(wizard.view())
+        return result({**wizard.view(), "environmentManaged": env_mode})
 
     async def action(request):
         name = request.match_info["name"]
+        if env_mode and name != "refresh":
+            return result({"error":"Configuration is managed locally through environment variables."}, 403)
         if wizard.lock.locked():
             return result({"error": "A setup request is already running."}, 409)
         async with wizard.lock:
@@ -91,7 +96,7 @@ def create_portal(store, wizard=None, *, metadata=None):
             permitted = {"account": {"account"}, "code": {"verify", "resend"}, "two_factor": {"verify", "resend"},
                          "channel": {"channels", "channel"}, "bots": {"bot", "remove", "finish"},
                          "indexing": {"refresh"}, "ready": {"refresh", "manage_bots"}}
-            if name not in permitted.get(step, set()):
+            if not (env_mode and name == "refresh") and name not in permitted.get(step, set()):
                 return result({"error": "Reload to continue from the current setup step."}, 409)
             if time.monotonic() < wizard.retry_at:
                 return result({"error": "Telegram requested a wait. Try again later."}, 429)

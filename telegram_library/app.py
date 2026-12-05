@@ -42,4 +42,8 @@ async def movies(request: web.Request) -> web.Response:
 def create_app():
     from telegram_library.portal import create_portal
     from telegram_library.portal_store import PortalStore
-    return create_portal(PortalStore())
+    store = PortalStore()
+    if not store.env_mode:
+        store.db.close()
+        raise ValueError('Run python -m telegram_library.env_setup and configure deployment environment variables first')
+    return create_portal(store)

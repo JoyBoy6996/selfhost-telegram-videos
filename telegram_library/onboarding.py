@@ -186,10 +186,16 @@ class Wizard:
             await self.activate()
         except Exception as exc:
             self.error = f"Bot startup failed ({type(exc).__name__}). Verify or replace the affected token."
-            self.save("bots")
+            self.save("indexing" if getattr(self.store, "env_mode", False) else "bots")
             return
         if not index:
             return
+        if getattr(self.store, "env_mode", False):
+            try:
+                await init(self.db, self.state["channel_id"])
+            except Exception as exc:
+                self.error = f"Catalogue initialization failed ({type(exc).__name__}). Check DATA_DIR and channel configuration."
+                return
         self.scanned = self.indexed = 0
         def progress(scanned, indexed):
             self.scanned, self.indexed = scanned, indexed
@@ -209,7 +215,7 @@ class Wizard:
             await self.pool.close()
             self.pool = None
             self.error = "Telegram authorization expired. Reconnect the account."
-            self.save("account")
+            self.save("indexing" if getattr(self.store, "env_mode", False) else "account")
         except Exception as exc:
             self.error = f"Indexing stopped ({type(exc).__name__}). Retry the scan."
 

@@ -23,3 +23,23 @@ services:
         generateValue: true
       - key: MAX_STREAMS
         value: "2"
+      - key: TITLE
+        sync: false
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
+      - key: SESSION_STRING
+        sync: false
+      - key: CHANNEL_ID
+        sync: false
+      - key: CHANNEL_ACCESS_HASH
+        sync: false
+      - key: BOT_TOKENS
+        sync: false
+      - key: BOT_SESSIONS
+        sync: false
+      - key: TMDB_ACCESS_TOKEN
+        sync: false
+      - key: OMDB_API_KEY
+        sync: false

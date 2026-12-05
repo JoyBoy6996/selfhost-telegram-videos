@@ -16,6 +16,29 @@ from telegram_library.metadata import IMDB
 class PortalStore:
     def __init__(self, env_file=DEFAULT_ENV, environ=None):
         env = _values(env_file, environ)
+        self.env_mode = bool(env.get("SESSION_STRING"))
+        self.env_state = None
+        if self.env_mode:
+            from telegram_library.config import _tokens
+            from telethon.sessions import StringSession
+            api_id = int(_required(env, "API_ID"))
+            channel = int(_required(env, "CHANNEL_ID"))
+            session = _required(env, "SESSION_STRING")
+            if api_id <= 0 or channel >= 0 or not StringSession(session).auth_key:
+                raise ValueError("Invalid Telegram environment configuration")
+            bots = json.loads(_required(env, "BOT_SESSIONS"))
+            tokens = _tokens(env)
+            if not isinstance(bots, dict) or set(bots) != {str(int(t.split(":")[0])) for t in tokens}:
+                raise ValueError("BOT_SESSIONS must match BOT_TOKENS; rerun local setup")
+            for token in tokens:
+                record = bots[str(int(token.split(":")[0]))]
+                if record.get("token") != token or record.get("channel_id") != channel or not StringSession(record["session"]).auth_key or not isinstance(record.get("access_hash"), int):
+                    raise ValueError("Invalid bot configuration; rerun local setup")
+            self.env_state = dict(step="indexing", title=_required(env,"TITLE"), api_id=api_id,
+                                  api_hash=_required(env,"API_HASH"), channel_id=channel,
+                                  user=dict(session=session, channel_id=channel, access_hash=int(_required(env,"CHANNEL_ACCESS_HASH"))),
+                                  bots=bots)
+        self.tmdb_token = (env.get("TMDB_ACCESS_TOKEN") or "").strip()
         self.omdb_key = (env.get("OMDB_API_KEY") or "").strip()
         overrides = json.loads(env.get("IMDB_OVERRIDES") or "{}")
         if not isinstance(overrides, dict) or any(
@@ -50,6 +73,8 @@ class PortalStore:
         return all(results)
 
     def load(self):
+        if self.env_mode:
+            return self.env_state
         row = self.db.execute("SELECT data FROM setup WHERE id=1").fetchone()
         if row is None:
             return {"step": "account", "bots": {}}
@@ -58,6 +83,8 @@ class PortalStore:
         return json.loads(cipher.decrypt_and_verify(data[32:], data[16:32]))
 
     def save(self, state):
+        if self.env_mode:
+            return
         cipher = AES.new(self.key, AES.MODE_GCM, nonce=os.urandom(16))
         encrypted, tag = cipher.encrypt_and_digest(json.dumps(state).encode())
         with self.db:
