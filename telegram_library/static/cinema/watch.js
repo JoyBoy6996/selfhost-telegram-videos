@@ -8,7 +8,21 @@ const $ = selector => document.querySelector(selector);
 const video = $('video');
 const id = encodeURIComponent(location.pathname.split('/').pop());
 const endpoint = '/api/movie/' + id;
-let stream = '', position = 0, attempt = 0, retries = 0, retryTimer;
+let stream = '', position = 0, attempt = 0, retries = 0, retryTimer, restorePosition = null, stableTimer, probe;
+let recovering = false;
+function setSource(path, at = 0, autoplay = false) {
+  clearTimeout(retryTimer); clearTimeout(stableTimer); probe?.abort(); ++attempt;
+  stream = path; position = at; restorePosition = at; retries = 0; recovering = true;
+  video.src = path;
+  if (autoplay) video.play().catch(() => {});
+}
+video.addEventListener('loadedmetadata', () => {
+  if (restorePosition !== null) {
+    if (restorePosition > 0 && restorePosition < video.duration) video.currentTime = restorePosition;
+    restorePosition = null;
+  }
+  recovering = false;
+});
 
 async function titleData(suffix = '') {
   const response = await fetch(endpoint + suffix);
@@ -40,7 +54,7 @@ async function start() {
     $('#download').hidden = false;
     if (row.playback_id || row.mime.startsWith('video/')) {
       stream = '/stream/' + encodeURIComponent(row.playback_id || row.id);
-      video.src = stream;
+      setSource(stream);
     } else {
       $('#status').textContent = 'This file is available for download only.';
     }
@@ -54,15 +68,20 @@ $('#poster').onerror = () => {
   $('#poster').onerror = null;
   $('#poster').src = '/cinema/art/orbit.svg';
 };
-video.ontimeupdate = () => { if (video.currentTime > 0) position = video.currentTime; };
+video.ontimeupdate = () => { if (!recovering && Number.isFinite(video.currentTime)) position = video.currentTime; };
 video.onerror = async () => {
   if (!stream) return;
+  clearTimeout(stableTimer); clearTimeout(retryTimer); probe?.abort();
   const request = ++attempt;
+  recovering = true;
+  probe = new AbortController();
+  const controller = probe;
+  const timeout = setTimeout(() => controller.abort(), 10000);
   let message = 'Playback failed. Retry or download the original.';
   let retryable = video.error?.code !== 4;
   let delay = 3;
   try {
-    const response = await fetch(stream, {headers: {Range: 'bytes=0-0'}});
+    const response = await fetch(stream, {headers: {Range: 'bytes=0-0'}, signal: controller.signal, cache: 'no-store'});
     if (response.status === 401) { location.replace('/login'); return; }
     if (response.status === 503) {
       delay = Math.max(3, Number(response.headers.get('Retry-After')) || 5);
@@ -78,26 +97,29 @@ video.onerror = async () => {
     await response.body?.cancel();
   } catch {
     message = 'The connection was interrupted. Retry to continue playback.';
-  }
+  } finally { clearTimeout(timeout); }
   if (request !== attempt) return;
   $('#status').textContent = message;
   $('#retry').hidden = !retryable;
   if (retryable && retries < 3 && delay <= 120) {
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => { if (request === attempt) { retries++; $('#retry').click(); } }, delay * 1000);
+    retryTimer = setTimeout(() => { if (request === attempt) { retries++; retryPlayback(); } }, delay * 1000);
   }
 };
-$('#retry').onclick = () => {
-  clearTimeout(retryTimer);
-  ++attempt;
-  const resume = position;
-  $('#status').textContent = '';
+function retryPlayback() {
+  clearTimeout(retryTimer); probe?.abort(); ++attempt;
+  restorePosition = position; recovering = true;
+  $('#status').textContent = 'Reconnecting…';
   $('#retry').hidden = true;
-  video.addEventListener('loadedmetadata', () => {
-    if (resume > 0 && resume < video.duration) video.currentTime = resume;
-  }, {once: true});
   video.load();
   video.play().catch(() => {});
-};
-video.addEventListener('playing', () => { clearTimeout(retryTimer); $('#status').textContent = ''; $('#retry').hidden = true; });
+}
+$('#retry').onclick = () => { retries = 0; retryPlayback(); };
+video.addEventListener('waiting', () => { if (!video.paused && !video.error) $('#status').textContent = 'Buffering…'; });
+video.addEventListener('playing', () => {
+  clearTimeout(retryTimer); clearTimeout(stableTimer);
+  $('#status').textContent = ''; $('#retry').hidden = true;
+  stableTimer = setTimeout(() => { if (!video.paused && !video.error && video.readyState >= 3) retries = 0; }, 30000);
+});
+window.addEventListener('pagehide', () => { clearTimeout(retryTimer); clearTimeout(stableTimer); probe?.abort(); });
 start();

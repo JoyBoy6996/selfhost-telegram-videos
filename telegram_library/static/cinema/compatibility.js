@@ -1,7 +1,7 @@
 (() => {
 const $=s=>document.querySelector(s), id=encodeURIComponent(location.pathname.split('/').pop()), v=$('video');
 let prepared=null;
-function switchSource(mid){const at=v.currentTime,playing=!v.paused;v.addEventListener('loadedmetadata',()=>{if(Number.isFinite(at)&&at<v.duration)v.currentTime=at;if(playing)v.play().catch(()=>{})},{once:true});v.src='/stream/'+encodeURIComponent(mid)}
+function switchSource(mid){setSource('/stream/'+encodeURIComponent(mid),position,!v.paused)}
 $('#directPlay').onclick=()=>switchSource(id);
 $('#compatiblePlay').onclick=()=>{if(prepared)switchSource(prepared)};
 fetch('/api/compatibility/'+id).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{prepared=data.prepared;$('#compatiblePlay').hidden=!prepared;$('#compatStatus').textContent=prepared?'Prepared browser-compatible copy available.':'No prepared copy yet. Use VLC for unsupported codecs, or prepare an AAC copy locally.'}).catch(()=>{$('#compatStatus').textContent='Compatibility information unavailable.'});
