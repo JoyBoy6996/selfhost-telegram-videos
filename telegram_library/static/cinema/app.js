@@ -250,7 +250,7 @@ async function showFeature({transition = false} = {}) {
   cover.style.backgroundImage = '';
   facts.hidden = true;
   $('#heroLabel').textContent = movie ? 'Featured' : 'Private cinema';
-  $('#heroTitle').textContent = movie?.title || 'Afterlight';
+  $('#heroTitle').textContent = movie?.title || 'Telegram Streaming';
   description.hidden = true;
   art.classList.remove('has-poster');
   art.style.backgroundImage = movie ? imageLayer(movie.poster) : '';

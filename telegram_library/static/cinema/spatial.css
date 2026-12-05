@@ -1,0 +1,41 @@
+
+:root{--accent:#a9d8ff;--glow:#456bb4;color-scheme:dark}
+body.catalogue-page,body.afterlight-page{--ink:#080b13;--panel:#151c2b;--ivory:#f5f7ff;--brass:var(--accent);--muted:#b8c3d6;background:radial-gradient(ellipse at 80% 10%,#192840 0,transparent 55%),#080b13;isolation:isolate}
+[hidden]{display:none!important}
+#space{z-index:-1;opacity:.65}
+.library-header,.afterlight-page header{background:#0b101cdb;backdrop-filter:blur(20px);border-bottom:1px solid #ffffff20}
+.wordmark{font:700 clamp(1rem,2vw,1.55rem)/1.2 system-ui,sans-serif;letter-spacing:-.045em}
+.wordmark span{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--accent);color:#08101b;box-shadow:0 0 24px var(--glow)}
+.catalogue-page button,.catalogue-page input,.catalogue-page .action-link,.afterlight-page button,.afterlight-page input,.afterlight-page .action-link{border-radius:12px}
+.catalogue-page .primary,.afterlight-page .primary{background:var(--accent);color:#080b13;box-shadow:0 6px 24px #0005}
+.catalogue-page .hero{perspective:1100px;min-height:clamp(34rem,76vh,55rem)}
+.catalogue-page h1,.afterlight-page h1{font-family:system-ui,sans-serif;font-weight:750;letter-spacing:-.065em}
+.catalogue-page h1{font-size:clamp(3rem,6.5vw,7rem);line-height:.99}
+.catalogue-page .hero::after{background:linear-gradient(0deg,#080b13,transparent 55%),linear-gradient(90deg,#080b13f5 5%,#080b13bc 42%,#080b1333 100%)}
+.feature-poster{border-radius:20px;transform:rotateY(-13deg) rotateZ(4deg);box-shadow:0 35px 90px #000b,0 0 65px var(--glow);animation:float-poster 7s ease-in-out infinite}
+@keyframes float-poster{50%{transform:translateY(-12px) rotateY(-6deg) rotateZ(2deg)}}
+.catalogue-page .movie{border-radius:16px;background:#151c2b;border:1px solid #ffffff17;transition:transform .22s,box-shadow .22s}
+.catalogue-page .movie .poster{border-radius:15px 15px 0 0}
+.catalogue-page .movie-info{padding:.8rem}
+.catalogue-page .movie:hover,.catalogue-page .movie:focus-visible{box-shadow:0 0 22px var(--glow);background:#202b40}
+.catalogue-page dialog{border-radius:24px;border:1px solid #ffffff30;box-shadow:0 30px 100px #000b;max-height:90vh;overflow:auto}
+dialog[open]{animation:panel-in .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes panel-in{from{opacity:0;transform:translateY(25px) scale(.94)}to{opacity:1;transform:none}}
+.afterlight-page .auth-shell{border-radius:26px;background:#151c2bd9;border:1px solid #ffffff26;box-shadow:0 25px 90px #0008;backdrop-filter:blur(16px)}
+.screen{position:relative;isolation:isolate}
+.screen video{border-radius:16px;box-shadow:0 0 65px 12px var(--glow);background:#000}
+.screen video:fullscreen{box-shadow:none;border-radius:0}
+.resume-card{display:block;text-decoration:none;color:inherit;padding:12px;background:#151c2b;border:1px solid #ffffff24;border-radius:14px;min-width:0}
+.resume-card strong{display:block;overflow-wrap:anywhere}
+.resume-card progress{width:100%;accent-color:var(--accent)}
+#resumeRail{margin:1.5rem 0}
+:focus-visible{outline:3px solid var(--accent)!important;outline-offset:4px}
+.spatial-intro{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:1rem;background:radial-gradient(ellipse,#233b64,#080b13 70%);perspective:800px;text-align:center;padding:24px}
+.spatial-intro .orb{width:100px;height:100px;border-radius:50%;display:grid;place-items:center;font-size:42px;color:#08101b;background:linear-gradient(135deg,#fff,var(--accent),#5278bd);box-shadow:0 0 90px var(--glow);animation:orb-in 1.2s cubic-bezier(.2,.8,.2,1) both}
+.spatial-intro strong{font-size:clamp(1.8rem,5vw,4rem);letter-spacing:-.05em}
+@keyframes orb-in{from{transform:translateZ(-400px) rotateY(-160deg);opacity:0}to{transform:translateZ(0) rotateY(0);opacity:1}}
+@media(min-width:1500px){body.catalogue-page{font-size:20px}.rail-track{grid-auto-columns:clamp(12rem,16vw,22rem)}button{min-height:48px}}
+@media(max-width:800px){.library-header{flex-wrap:wrap}.library-header nav{width:100%;overflow:auto}.feature-poster{opacity:.85}.catalogue-page .hero-copy{max-width:100%}.catalogue-page .hero::after{background:linear-gradient(0deg,#080b13 8%,#080b13df 35%,#080b1340 100%)}.screen video{box-shadow:0 0 25px var(--glow)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.spatial-intro[open]{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;border-radius:0;color:#fff;animation:none}.spatial-intro::backdrop{background:#080b13}.spatial-intro:not([open]){display:none}

@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0c0d13">
-  <title>Afterlight | Private cinema</title>
+  <title>Telegram Streaming | Private cinema</title>
   <link rel="stylesheet" href="/cinema/style.css">
   <link rel="stylesheet" href="/cinema/library.css">
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script type="module" src="/cinema/motion.js"></script>
   <script defer src="/cinema/app.js"></script>
-</head>
+<link rel="stylesheet" href="/cinema/spatial.css"><script defer src="/cinema/spatial.js"></script></head>
 <body class="catalogue-page">
   <canvas id="space" aria-hidden="true"></canvas>
   <header class="library-header">
-    <a class="wordmark" href="/" aria-label="Afterlight home"><span aria-hidden="true">◒</span> Afterlight</a>
+    <a class="wordmark" href="/" aria-label="Telegram Streaming home"><span aria-hidden="true">◒</span> Telegram Streaming</a>
     <nav aria-label="Library views">
       <button data-filter="All" aria-pressed="true">Discover</button>
       <button data-filter="Movie" aria-pressed="false">Films</button>
@@ -31,7 +31,7 @@
       <div class="feature-poster" id="featurePoster" aria-hidden="true" hidden></div>
       <div class="hero-copy">
         <p class="feature-label" id="heroLabel">Private cinema</p>
-        <h1 id="heroTitle">Afterlight</h1>
+        <h1 id="heroTitle">Telegram Streaming</h1>
         <p id="heroMetadata" hidden></p>
         <p id="heroDescription" hidden></p>
         <div class="actions">
@@ -51,13 +51,13 @@
         <h2 id="libraryTitle">Explore the library</h2>
         <span id="count"></span>
       </div>
-      <div id="cards" class="cards"></div>
+      <section id="resumeRail" hidden aria-labelledby="resumeHeading"><h3 id="resumeHeading">Continue watching</h3><div id="resumeCards" class="rail-track"></div></section><div id="cards" class="cards"></div>
       <p id="empty" role="status">Loading catalogue…</p>
       <button id="catalogueEnd" type="button" hidden>Load more titles</button>
     </section>
   </main>
 
-  <footer><a class="wordmark" href="/">Afterlight</a></footer>
+  <footer><a class="wordmark" href="/">Telegram Streaming</a></footer>
 
   <dialog id="detail" aria-labelledby="detailTitle">
     <button class="close" aria-label="Close details">×</button>
