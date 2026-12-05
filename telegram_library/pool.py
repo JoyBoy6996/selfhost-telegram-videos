@@ -84,6 +84,13 @@ class Pool:
             "cooldown_seconds": max(0, math.ceil(self._cooldown_until - self._clock())),
         }
 
+    def worker_status(self):
+        now = self._clock()
+        return [{"worker": i + 1, "connected": w.peer is not None,
+                 "active": w.active, "failures": w.failures,
+                 "retrySeconds": max(0, math.ceil(w.retry_at - now))}
+                for i, w in enumerate(self._workers)]
+
     async def _connect(self, worker):
         await start_verified_bot(worker.client, worker.token)
         try:

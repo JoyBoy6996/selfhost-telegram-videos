@@ -47,3 +47,10 @@ python -m telegram_library.prepare_video movie.mkv 123 --audio-only
 ```
 
 Replace 123 with the original Telegram message ID. Upload the resulting playback-123.mp4 to the same channel and refresh the catalogue. H.264/yuv420p video is copied unchanged, and unsupported audio tracks are converted to stereo AAC. For incompatible video omit --audio-only to allow full conversion. External player links are private bearer URLs, valid for four hours, revocable from the watch page, and invalidated on restart or logout. Avoid sharing or logging them. No live FFmpeg transcoding runs on Render.
+
+
+### V6 administration and Docker
+
+Open Settings → Admin dashboard to view worker health, indexing, stream counters, storage and uptime. All sessions and external links can be revoked. Application HTTP access logging is disabled to reduce bearer-link leakage; hosting proxies may still log URLs.
+
+Docker: `docker build -t telegram-library .` then `docker run --env-file .env -p 8080:8080 -v telegram-data:/data -e DATA_DIR=/data telegram-library`. Use HTTPS via a reverse proxy for secure login cookies. Back up the data volume while the service is stopped, and keep the original .env separately in secure storage. Restore only to the same channel configuration. Do not expose the data volume publicly.

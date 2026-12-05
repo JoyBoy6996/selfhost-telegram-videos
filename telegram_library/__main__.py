@@ -13,4 +13,4 @@ try:
 except ValueError as exc:
     raise SystemExit(f"Portal startup failed: {exc}") from None
 web.run_app(application, host="0.0.0.0" if os.getenv("RENDER") or os.getenv("PORT") else "127.0.0.1",
-            port=int(os.getenv("PORT", "8080")), handler_cancellation=True)
+            port=int(os.getenv("PORT", "8080")), handler_cancellation=True, access_log=None)

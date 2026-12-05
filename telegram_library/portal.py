@@ -31,6 +31,7 @@ def create_portal(store, wizard=None, *, metadata=None):
     clients = OrderedDict()
     counters = Counter(incomplete_responses=0)
     external = {}
+    started = time.monotonic()
     store.db.execute('CREATE TABLE IF NOT EXISTS playback_progress (media_id INTEGER PRIMARY KEY, position REAL NOT NULL, duration REAL NOT NULL, updated REAL NOT NULL)')
     store.db.commit()
 
@@ -295,6 +296,34 @@ def create_portal(store, wizard=None, *, metadata=None):
             raise web.HTTPNotFound()
         return result({"prepared": row.get("playback_id"), "mode": "prepared" if row.get("playback_id") else "original"})
 
+    async def admin_page(request):
+        return web.FileResponse(STATIC / "admin.html", headers=PRIVATE_HEADERS)
+
+    async def admin_status(request):
+        from telegram_library.db import catalogue
+        from telegram_library.grouping import group_rows
+        disk = shutil.disk_usage(store.directory)
+        rows = await catalogue(wizard.db, limit=-1, playback=True) if wizard.state["step"] == "ready" else []
+        groups = group_rows(rows)
+        stats = wizard.pool.stats() if wizard.pool else {}
+        return result({"uptime": int(time.monotonic() - started),
+                       "step": wizard.state["step"], "indexing": bool(wizard.job and not wizard.job.done()),
+                       "scanned": wizard.scanned, "indexed": wizard.indexed,
+                       "files": len(rows), "movies": sum(g["kind"] == "Movie" for g in groups),
+                       "series": sum(g["kind"] == "Series" for g in groups),
+                       "storageFree": disk.free, "storageTotal": disk.total,
+                       "externalLinks": sum(v[1] > time.monotonic() for v in external.values()),
+                       "metrics": {**stats, **counters},
+                       "workers": wizard.pool.worker_status() if wizard.pool else []})
+
+    async def revoke_sessions(request):
+        with store.db:
+            store.db.execute("DELETE FROM sessions")
+        external.clear()
+        response = result({"next": "/login"})
+        response.del_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="Strict")
+        return response
+
     async def health(request):
         return web.Response(text="ok")
 
@@ -318,6 +347,9 @@ def create_portal(store, wizard=None, *, metadata=None):
 
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/healthz", health)
+    app.router.add_get("/admin", admin_page)
+    app.router.add_get("/api/admin/status", admin_status)
+    app.router.add_post("/api/admin/revoke-sessions", revoke_sessions)
     app.router.add_post(r"/api/external/{id:[0-9]+}", external_link)
     app.router.add_post("/api/external/revoke", revoke_external)
     app.router.add_get(r"/external/{id:[0-9]+}/{token:[A-Za-z0-9_-]+}", external_stream)
