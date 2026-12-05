@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
 import re
+from urllib.parse import quote
 
 from aiohttp import web
 from telethon.errors import FloodWaitError
@@ -81,13 +82,19 @@ async def stream(request: web.Request, *, db_path: Path, pool, counters) -> web.
             headers={"Content-Range": f"bytes */{size}", "Accept-Ranges": "bytes"},
         ) from None
 
+    mime = movie["mime"]
+    attachment = request.query.get("download") == "1" or not re.fullmatch(r"video/[a-z0-9.+_-]+", mime)
     remaining = end - start + 1
     headers = {
         "Accept-Ranges": "bytes",
-        "Content-Type": movie["mime"],
+        "Content-Type": "application/octet-stream" if attachment else mime,
+        "X-Content-Type-Options": "nosniff",
         "Content-Length": str(remaining),
         "Cache-Control": "private, no-store",
     }
+    if attachment:
+        filename = movie["title"].replace("\\", "/").rsplit("/", 1)[-1]
+        headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(filename, safe='')}"
     if status == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
     if is_head:

@@ -1,15 +1,16 @@
-"""Index MP4 metadata from channel history using a personal Telegram session."""
+"""Index file metadata from channel history using a personal Telegram session."""
 
 import argparse
 import asyncio
 from pathlib import Path
+from mimetypes import guess_type
 
 from telethon import TelegramClient
 
 from telegram_library.config import ConfigError, load_index_settings
 from telegram_library.db import DEFAULT_DB_PATH, Movie, init, replace_catalogue
 
-MP4_MIME = "video/mp4"
+BINARY_MIME = "application/octet-stream"
 BATCH_SIZE = 100
 
 
@@ -33,10 +34,16 @@ async def index_channel(client, channel_id: int, db_path: str | Path, *, progres
             if progress:
                 progress(scanned, indexed + len(movies))
             file = message.file
-            if not file or file.mime_type != MP4_MIME or not file.size or file.size < 0:
+            document = getattr(message, "document", None)
+            if not document or not file or not file.size or file.size < 0:
                 continue
+            mime = file.mime_type or BINARY_MIME
+            guessed = guess_type(file.name)[0] if file.name else None
+            if guessed and (mime == BINARY_MIME or guessed.startswith("video/")):
+                if not mime.startswith("video/"):
+                    mime = guessed
             movies.append(Movie(
-                message.id, file.name or f"Movie {message.id}", file.size, MP4_MIME, message.document.id,
+                message.id, file.name or f"File {message.id}", file.size, mime, document.id,
             ))
             if len(movies) == BATCH_SIZE:
                 await write_batch(movies)
@@ -58,7 +65,7 @@ async def main(db_path: Path | None) -> None:
         str(session_dir / "user"), settings.api_id, settings.api_hash,
     ) as client:
         count = await index_channel(client, settings.channel_id, db_path or settings.data_dir / DEFAULT_DB_PATH)
-    print(f"Indexed {count} MP4 messages.")
+    print(f"Indexed {count} files.")
 
 
 if __name__ == "__main__":

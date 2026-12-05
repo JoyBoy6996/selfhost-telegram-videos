@@ -453,3 +453,26 @@ def test_search_and_pagination_reach_oldest_title(tmp_path, credentials):
             assert (await client.get("/api/movies?before=invalid")).status == 400
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("mime", "suffix", "attachment"), [
+    ("video/webm", "", False),
+    ("video/x-matroska", "?download=1", True),
+    ("text/html", "", True),
+    ("application/octet-stream", "", True),
+])
+def test_non_mp4_ranges_and_safe_download_headers(tmp_path, credentials, mime, suffix, attachment):
+    async def run():
+        async with stream_client(tmp_path, credentials, FakeBot()) as (client, _):
+            db_path = tmp_path / "catalogue.db"
+            async with replace_catalogue(db_path) as write:
+                await write([Movie(MOVIE_ID, "résumé.custom", len(MEDIA), mime, 99)])
+            async with client.get(f"/stream/{MOVIE_ID}{suffix}", headers={"Range": "bytes=1-3"}) as response:
+                assert response.status == 206
+                assert await response.read() == MEDIA[1:4]
+                assert response.content_type == ("application/octet-stream" if attachment else mime)
+                assert response.headers.get("Content-Disposition") == (
+                    "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.custom" if attachment else None
+                )
+                assert response.headers["X-Content-Type-Options"] == "nosniff"
+    asyncio.run(run())

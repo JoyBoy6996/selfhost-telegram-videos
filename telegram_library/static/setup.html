@@ -31,7 +31,7 @@ async function show(){
     b.textContent='Remove '+name;b.onclick=()=>act('remove',{id});li.append(b);return li;
   }));
   $('finish').disabled=Object.keys(state.bots).length===0;
-  $('progress').textContent=state.scanned+' messages scanned · '+state.indexed+' MP4s found';
+  $('progress').textContent=state.scanned+' messages scanned · '+state.indexed+' files found';
   $('retry').hidden=state.running;
   if(state.error) $('notice').textContent=state.error;
   clearTimeout(pendingTimer);

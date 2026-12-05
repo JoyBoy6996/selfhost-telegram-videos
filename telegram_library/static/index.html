@@ -88,6 +88,7 @@
       <section aria-label="Video player">
         <video id="player" controls playsinline preload="metadata" aria-labelledby="player-title"></video>
         <p class="player-title" id="player-title" aria-live="polite">Select a title to play</p>
+        <p><a id="download" hidden>Download file</a></p>
         <p class="status" id="playback-status" role="status"></p>
       </section>
       <section aria-label="Catalogue">
@@ -101,6 +102,7 @@
   </main>
   <script>
     const player = document.querySelector('#player');
+    const download = document.querySelector('#download');
     const playerTitle = document.querySelector('#player-title');
     const playbackStatus = document.querySelector('#playback-status');
     const catalogueStatus = document.querySelector('#catalogue-status');
@@ -119,11 +121,22 @@
       }
       playerTitle.textContent = movie.title;
       playbackStatus.textContent = '';
-      player.src = '/stream/' + encodeURIComponent(movie.id);
+      const url = '/stream/' + encodeURIComponent(movie.id);
+      download.href = url + '?download=1';
+      download.hidden = false;
+      if (!movie.mime.startsWith('video/')) {
+        player.removeAttribute('src');
+        player.load();
+        playbackStatus.textContent = 'Download this file to open it.';
+        return;
+      }
+      player.src = url;
       player.play().catch(error => {
         if (selectedId !== movie.id) return;
         if (error.name === 'NotAllowedError') {
           playbackStatus.textContent = 'Press play to start the video.';
+        } else if (error.name !== 'AbortError') {
+          playbackStatus.textContent = 'This video could not play. Download it to open in another player.';
         }
       });
     }
@@ -178,7 +191,7 @@
       timer = setTimeout(loadCatalogue, 180);
     });
     player.addEventListener('error', () => {
-      playbackStatus.textContent = 'Playback unavailable. Select the title to retry.';
+      playbackStatus.textContent = 'This video could not play. Download it to open in another player.';
     });
     player.addEventListener('playing', () => {
       playbackStatus.textContent = '';
@@ -191,7 +204,7 @@
       if (job.step !== 'ready') { location.replace('/setup'); return; }
       document.querySelector('#library-title').textContent = job.title || 'Media library';
       document.querySelector('#job-status').textContent = job.error || (job.running ?
-        job.scanned + ' messages scanned · ' + job.indexed + ' MP4s found' : '');
+        job.scanned + ' messages scanned · ' + job.indexed + ' files found' : '');
       document.querySelector('#refresh').disabled = job.running;
       if (job.running) setTimeout(() => checkJob().catch(showError), 1000);
       if (wasRunning && !job.running) await loadCatalogue();

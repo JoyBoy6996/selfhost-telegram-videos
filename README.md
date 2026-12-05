@@ -1,6 +1,6 @@
 # Telegram Media Library
 
-A private web library for browsing and streaming MP4s from a Telegram channel. Sign in with a username and two passwords, connect Telegram through the setup wizard, and add a bot with access to your channel. Once indexing finishes, returning sessions go directly to the searchable catalogue.
+A private web library for browsing and downloading files and streaming browser-compatible videos from a Telegram channel. Sign in with a username and two passwords, connect Telegram through the setup wizard, and add a bot with access to your channel. Once indexing finishes, returning sessions go directly to the searchable catalogue.
 
 ## Deploy on Render
 

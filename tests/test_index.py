@@ -34,19 +34,26 @@ def test_index_filters_messages_and_updates_existing_rows(tmp_path):
             media(3),
             SimpleNamespace(id=4, file=None),
             media(5, mime="video/webm"),
+            media(8, name="movie.mkv", mime="application/octet-stream"),
+            media(9, name="archive.custom", mime="application/octet-stream"),
             media(6, size=0),
             media(7, size=None),
             media(2, name="original.mp4"),
         ])
-        assert await index_channel(client, CHANNEL_ID, db_path) == 2
+        assert await index_channel(client, CHANNEL_ID, db_path) == 5
         assert await get_movie(db_path, 3) == {
-            "id": 3, "title": "Movie 3", "size": 100, "mime": "video/mp4", "document_id": 3,
+            "id": 3, "title": "File 3", "size": 100, "mime": "video/mp4", "document_id": 3,
         }
+
+        assert (await get_movie(db_path, 5))["mime"] == "video/webm"
+
+        assert (await get_movie(db_path, 8))["mime"].startswith("video/")
+        assert (await get_movie(db_path, 9))["mime"] == "application/octet-stream"
 
         client.messages = [media(2, name="updated.mp4", size=200), media(3)]
         assert await index_channel(client, CHANNEL_ID, db_path) == 2
         assert await catalogue(db_path) == [
-            {"id": 3, "title": "Movie 3", "size": 100, "mime": "video/mp4"},
+            {"id": 3, "title": "File 3", "size": 100, "mime": "video/mp4"},
             {"id": 2, "title": "updated.mp4", "size": 200, "mime": "video/mp4"},
         ]
         assert await get_movie(db_path, 5) is None
@@ -94,7 +101,7 @@ def test_completed_scan_reconciles_but_interrupted_scan_preserves_snapshot(tmp_p
         with pytest.raises(ConnectionError):
             await index_channel(BrokenScan([]), CHANNEL_ID, db)
         assert [row["id"] for row in await catalogue(db)] == [3, 2, 1]
-        await index_channel(FakeClient([media(2, mime="text/plain"), media(3)]), CHANNEL_ID, db)
+        await index_channel(FakeClient([SimpleNamespace(id=2, file=None), media(3)]), CHANNEL_ID, db)
         assert [row["id"] for row in await catalogue(db)] == [3]
 
     asyncio.run(run())
@@ -117,7 +124,7 @@ def test_legacy_database_requires_reindex_and_rejects_channel_change(tmp_path):
         await index_channel(FakeClient([media(1)]), CHANNEL_ID, db)
         with pytest.raises(ValueError, match="different channel"):
             await index_channel(FakeClient([media(1, name="wrong")]), CHANNEL_ID - 1, db)
-        assert (await get_movie(db, 1))["title"] == "Movie 1"
+        assert (await get_movie(db, 1))["title"] == "File 1"
 
     asyncio.run(run())
 
