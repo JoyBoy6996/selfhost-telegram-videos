@@ -22,6 +22,10 @@ class UpstreamUnavailable(ConnectionError):
     """A Telegram network operation failed."""
 
 
+class BotIdentityError(RuntimeError):
+    """A session belongs to an unexpected account; never retry it automatically."""
+
+
 class Busy(Exception):
     """The pool cannot admit another stream yet."""
 
@@ -41,7 +45,7 @@ async def start_verified_bot(client, token: str) -> None:
     account = await client.get_me()
     expected_id = int(token.partition(":")[0])
     if not account or not account.bot or account.id != expected_id:
-        raise RuntimeError(f"Session does not belong to configured bot {expected_id}")
+        raise BotIdentityError(f"Session does not belong to configured bot {expected_id}")
 
 
 @dataclass
@@ -53,6 +57,7 @@ class Worker:
     retry_at: float = 0
     failures: int = 0
     active: bool = False
+    disabled: bool = False
 
 
 class Pool:
@@ -87,7 +92,7 @@ class Pool:
     def worker_status(self):
         now = self._clock()
         return [{"worker": i + 1, "connected": w.peer is not None,
-                 "active": w.active, "failures": w.failures,
+                 "active": w.active, "disabled": w.disabled, "failures": w.failures,
                  "retrySeconds": max(0, math.ceil(w.retry_at - now))}
                 for i, w in enumerate(self._workers)]
 
@@ -127,6 +132,8 @@ class Pool:
                     continue
                 try:
                     await self._connect(worker)
+                except BotIdentityError:
+                    raise
                 except (OSError, RuntimeError):
                     self._backoff(worker)
                 except FloodWaitError as exc:
@@ -144,7 +151,10 @@ class Pool:
         if not self._ready or sum(worker.active for worker in self._workers) >= self._settings.max_streams:
             raise self._busy(5)
         now = self._clock()
-        worker = next((w for w in self._workers if not w.active and w.retry_at <= now), None)
+        eligible = [w for w in self._workers if not w.disabled and not w.active and w.retry_at <= now]
+        worker = next((w for w in eligible if w.peer is not None), None)
+        if worker is None:
+            worker = next(iter(eligible), None)
         if worker is None:
             raise self._busy(5)
 
@@ -159,6 +169,11 @@ class Pool:
                 except OSError:
                     self._backoff(worker)
                     raise self._busy(max(1, math.ceil(worker.retry_at - self._clock())))
+                except BotIdentityError:
+                    worker.disabled = True
+                    worker.peer = None
+                    await worker.client.disconnect()
+                    raise self._busy(5)
                 except RuntimeError:
                     self._backoff(worker)
                     raise self._busy(max(1, math.ceil(worker.retry_at - self._clock())))

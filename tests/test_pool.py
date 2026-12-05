@@ -103,7 +103,7 @@ def test_slot_is_released_after_failure_and_cancellation(tmp_path, settings):
     asyncio.run(run())
 
 
-def test_failed_start_disconnects_every_created_client(tmp_path, settings):
+def test_partial_start_keeps_healthy_worker_and_closes_clients(tmp_path, settings):
     clients = []
 
     def factory(*args, **kwargs):
@@ -115,13 +115,17 @@ def test_failed_start_disconnects_every_created_client(tmp_path, settings):
     pool = Pool(settings, tmp_path, client_factory=factory)
 
     async def run():
-        with pytest.raises(RuntimeError, match="bot_2"):
-            await pool.start()
+        await pool.start()
+        assert pool.available()
+        assert pool.stats()["unhealthy_workers"] == 1
+        async with pool.lease() as (client, peer):
+            assert client is clients[0]
+            assert peer == ("bot_1", settings.channel_id)
         await pool.close()
         assert [client.disconnected for client in clients] == [1, 1]
         with pytest.raises(Busy):
             async with pool.lease():
-                pytest.fail("Partially started pool admitted a lease")
+                pytest.fail("Closed pool admitted a lease")
 
     asyncio.run(run())
 
@@ -240,4 +244,31 @@ def test_telethon_retries_migration_with_pool_options(settings, tmp_path):
         await pool.start()
         await pool.close()
 
+    asyncio.run(run())
+
+
+def test_transient_worker_recovers_after_backoff(tmp_path, settings):
+    now = 100.0
+    clients = []
+    def factory(*args, **kwargs):
+        client = FakeClient(*args, **kwargs)
+        client.fail_resolution = True
+        clients.append(client)
+        return client
+    pool = Pool(settings, tmp_path, client_factory=factory, clock=lambda: now)
+    async def run():
+        nonlocal now
+        await pool.start()
+        try:
+            assert not pool.available()
+            with pytest.raises(Busy):
+                async with pool.lease():
+                    pytest.fail("Backoff bypassed")
+            now += 2
+            clients[0].fail_resolution = False
+            async with pool.lease() as (client, peer):
+                assert client is clients[0]
+            assert pool.available()
+        finally:
+            await pool.close()
     asyncio.run(run())
