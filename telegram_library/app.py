@@ -4,6 +4,7 @@ from pathlib import Path
 from aiohttp import web
 
 from telegram_library.db import catalogue
+from telegram_library.grouping import group_rows, select_groups
 
 DATABASE_PATH_KEY = web.AppKey("database_path", Path)
 PLAYER_PAGE = Path(__file__).resolve().with_name("static") / "index.html"
@@ -34,6 +35,13 @@ async def movies(request: web.Request) -> web.Response:
             raise web.HTTPBadRequest(text="Invalid saved IDs")
         saved = json.dumps([int(value) for value in values])
     cinema = request.query.get("view") == "cinema"
+    if request.query.get("grouped") == "1":
+        rows = await catalogue(request.app[DATABASE_PATH_KEY], limit=-1, playback=True)
+        groups = group_rows(rows)
+        import json
+        entries = select_groups(groups, request.query.get("q", ""), before, kind,
+                                set(json.loads(saved)) if saved is not None else None)
+        return web.json_response(entries, headers=PRIVATE_HEADERS)
     entries = await catalogue(request.app[DATABASE_PATH_KEY], request.query.get("q", ""), before,
                               kind=kind, saved=saved, limit=48 if cinema else 200, playback=cinema)
     return web.json_response(entries, headers=PRIVATE_HEADERS)

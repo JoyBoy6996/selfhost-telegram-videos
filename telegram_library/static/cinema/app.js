@@ -105,7 +105,7 @@ function card(movie) {
   const title = document.createElement('strong');
   title.textContent = movie.title;
   const type = document.createElement('small');
-  type.textContent = movie.type === 'Movie' ? 'Film' : movie.type;
+  type.textContent = (movie.type === 'Movie' ? 'Film' : movie.type) + ' · ' + movie.files.length + ' files';
   info.append(title, type);
   button.append(image, info);
   button.onclick = () => detail(movie);
@@ -152,10 +152,10 @@ async function detail(movie) {
   const imdb = $('#detailImdb');
   imdb.hidden = true;
   imdb.removeAttribute('href');
-  $('#save').textContent = saved.has(String(movie.id)) ? 'Remove from my list' : 'Add to my list';
-  $('#download').href = movie.downloadUrl;
-  $('#download').hidden = false;
-  $('#play').hidden = !movie.streamUrl;
+  $('#save').textContent = movie.files.some(f => saved.has(String(f.id))) ? 'Remove from my list' : 'Add to my list';
+  $('#download').hidden = true;
+  $('#play').hidden = true;
+  renderFiles(movie);
   $('#detail').showModal();
   try {
     const {metadata = {}} = await api('/api/movie/' + encodeURIComponent(movie.id));
@@ -173,7 +173,42 @@ async function detail(movie) {
 }
 
 function play(movie) {
-  if (movie?.streamUrl) location.assign('/watch/' + encodeURIComponent(movie.id));
+  if (movie) detail(movie);
+}
+function renderFiles(movie) {
+  const list = $('#availableFiles');
+  list.replaceChildren();
+  let previous = null;
+  for (const file of movie.files) {
+    if (file.season != null && file.season !== previous) {
+      const heading = document.createElement('h3');
+      heading.textContent = 'Season ' + file.season;
+      list.append(heading);
+      previous = file.season;
+    }
+    const row = document.createElement('div');
+    row.className = 'variant-row';
+    const name = document.createElement('strong');
+    name.textContent = (file.episode != null ? 'Episode ' + file.episode + ' · ' : file.part ? 'Part ' + file.part + ' · ' : '') + file.title;
+    const size = document.createElement('small');
+    size.textContent = (file.size / 1048576).toFixed(1) + ' MB';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    if (file.playback_id || file.mime.startsWith('video/')) {
+      const watch = document.createElement('a');
+      watch.className = 'action-link';
+      watch.href = '/watch/' + encodeURIComponent(file.id);
+      watch.textContent = '▶ Watch';
+      actions.append(watch);
+    }
+    const download = document.createElement('a');
+    download.className = 'action-link';
+    download.href = '/stream/' + encodeURIComponent(file.id) + '?download=1';
+    download.textContent = 'Download';
+    actions.append(download);
+    row.append(name, size, actions);
+    list.append(row);
+  }
 }
 
 function selectFilter(value, watchlist = false) {
@@ -201,7 +236,7 @@ $('#search').oninput = () => {
 $('#play').onclick = () => play(active);
 $('#save').onclick = () => {
   const id = String(active.id);
-  if (saved.has(id)) saved.delete(id);
+  if (active.files.some(f => saved.has(String(f.id)))) active.files.forEach(f => saved.delete(String(f.id)));
   else saved.add(id);
   try { localStorage.setItem('ts-list', JSON.stringify([...saved])); } catch {}
   $('#save').textContent = saved.has(id) ? 'Remove from my list' : 'Add to my list';
@@ -307,8 +342,9 @@ function adapt(row) {
   const series = /(?:^|[^a-z0-9])s[0-9]{1,3}[ ._-]*e[0-9]{1,4}(?![0-9])/i.test(row.title);
   return {
     id: row.id,
-    title: cleanMovieTitle(row.title),
-    type: video ? (series ? 'Series' : 'Movie') : 'File',
+    title: row.group_title || cleanMovieTitle(row.title),
+    files: row.files || [row],
+    type: row.kind || (video ? (series ? 'Series' : 'Movie') : 'File'),
     poster: '/cinema/art/' + artwork[row.id % artwork.length] + '.svg',
     streamUrl: row.playback_id ? '/stream/' + encodeURIComponent(row.playback_id) : (video ? url : null),
     downloadUrl: url + '?download=1'
@@ -359,7 +395,7 @@ async function loadCatalogue(reset = true) {
   const current = generation;
   loading = true;
   sentinel.disabled = true;
-  const params = new URLSearchParams({view: 'cinema', q: $('#search').value.trim()});
+  const params = new URLSearchParams({view: 'cinema', grouped: '1', q: $('#search').value.trim()});
   if (cursor !== null) params.set('before', cursor);
   if (filter !== 'All') params.set('kind', filter);
   if (onlySaved) params.set('saved', [...saved].filter(id => /^[0-9]{1,18}$/.test(id)).join(','));
