@@ -1,0 +1,27 @@
+# Telegram Media Library
+
+A private web library for browsing and streaming MP4s from a Telegram channel. Sign in with a username and two passwords, connect Telegram through the setup wizard, and add a bot with access to your channel. Once indexing finishes, returning sessions go directly to the searchable catalogue.
+
+## Deploy on Render
+
+1. Push this repository to GitHub and select it when creating a Render Blueprint. The included [render.yaml](render.yaml) configures a paid web service and persistent storage at `/var/data`.
+2. Set `WEB_USER`, `WEB_PASSWORD_1`, and `WEB_PASSWORD_2` as deployment secrets. Render generates `SETUP_SECRET` for this Blueprint. Preserve it with your backups.
+3. Open the service's HTTPS URL and sign in. The wizard asks for the library title, Telegram API ID and hash, phone number, login code, and two-step verification password when enabled.
+4. Select the channel. Add a bot with access to it, then finish setup to start indexing.
+
+The catalogue and encrypted Telegram setup are stored on the persistent disk. See the [operations guide](deploy/OPERATIONS.md) for setup details, recovery, and backups.
+
+## Local development
+
+The test suite was verified with Python 3.14.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.lock
+python -m pytest -q
+```
+
+To run the app, copy [.env.example](.env.example) to `.env`, set the three login variables, and generate a stable random `SETUP_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Start it with `python app.py`. It listens on loopback port 8080 by default. Use a local HTTPS reverse proxy for browser sign-in, which uses a secure cookie.
+
+Tests use simulated Telegram clients and temporary databases. Live Telegram authorization and playback require a configured channel and bot.

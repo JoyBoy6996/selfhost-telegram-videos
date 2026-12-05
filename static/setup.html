@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Library setup</title><style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;background:#141513;color:#f2f0e8}
+main{max-width:34rem;margin:6vh auto;padding:1.5rem}h1{font:normal 2.6rem Georgia,serif}
+label{display:grid;gap:.25rem;margin:.85rem 0}input,button,select{font:inherit;padding:.65rem;border:1px solid #66705d;border-radius:.35rem;background:#20241e;color:inherit;box-sizing:border-box;width:100%}
+button{margin:.45rem 0;cursor:pointer;background:#d8e9aa;color:#172114}button:disabled{opacity:.6}
+[role=status]{white-space:pre-wrap;color:#e8d5a8} [hidden]{display:none!important}
+</style></head><body><main><h1>Library setup</h1><form hidden data-step="account" data-action="account"><label>Library title<input name="title" type="text"  required></label><label>Telegram API ID<input name="api_id" type="number" min="1" required></label><label>Telegram API hash<input name="api_hash" type="password"  required></label><label>Phone number with country code<input name="phone" type="tel"  required></label><button>Send login code</button></form><form hidden data-step="code" data-action="verify"><label>Telegram login code<input name="code" type="text" autocomplete="one-time-code" required></label><button>Verify code</button></form><form hidden data-step="two_factor" data-action="verify"><label>Telegram two-step verification password<input name="two_factor" type="password"  required></label><button>Verify password</button></form><button hidden id="resend">Start a new code request</button><form hidden data-step="channel" data-action="channel"><label>Channel name, @username or marked ID<input name="channel" list="channels" required></label><datalist id="channels"></datalist><button>Use this channel</button></form><form hidden data-step="bots" data-action="bot"><p>Add the bot to the channel first. For a private channel, publish a post while the bot is being verified if it has never received a channel update.</p><label>Bot token<input name="token" type="password" autocomplete="off" required></label><button>Verify and add bot</button></form><section hidden data-step="bots"><ul id="bots"></ul><button id="finish">Finish setup and index movies</button></section><section hidden data-step="indexing"><h2>Indexing catalogue</h2><p id="progress"></p><button hidden id="retry">Retry indexing</button></section><button id="logout">Sign out</button><p id="notice" role="status"></p></main><script>async function post(path, data={}) {
+  const response = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json','X-Library-Request':'1'},body:JSON.stringify(data)});
+  if(response.status===401 && path!='/login'){location.replace('/login');throw Error('Sign in again.')}
+  const value=await response.json();
+  if(!response.ok) throw Error(value.error || 'Request failed.');
+  return value;
+}
+
+const $=id=>document.getElementById(id);
+let busy=false, previous='', pendingTimer;
+async function show(){
+  const response=await fetch('/api/status');
+  if(response.status===401){location.replace('/login');return}
+  const state=await response.json();
+  if(state.step==='ready'){location.replace('/');return}
+  document.querySelectorAll('[data-step]').forEach(el=>el.hidden=el.dataset.step!==state.step);
+  $('resend').hidden=!['code','two_factor'].includes(state.step);
+  if(state.step==='channel' && previous!=='channel'){
+    const result=await post('/api/setup/channels');
+    $('channels').replaceChildren(...result.channels.map(c=>{const o=document.createElement('option');o.value=c.id;o.label=c.name;return o}));
+  }
+  previous=state.step;
+  $('bots').replaceChildren(...Object.entries(state.bots).map(([id,name])=>{
+    const li=document.createElement('li'), b=document.createElement('button');li.textContent='@'+name;
+    b.textContent='Remove '+name;b.onclick=()=>act('remove',{id});li.append(b);return li;
+  }));
+  $('finish').disabled=Object.keys(state.bots).length===0;
+  $('progress').textContent=state.scanned+' messages scanned · '+state.indexed+' MP4s found';
+  $('retry').hidden=state.running;
+  if(state.error) $('notice').textContent=state.error;
+  clearTimeout(pendingTimer);
+  if(state.running) pendingTimer=setTimeout(()=>show().catch(report),1000);
+}
+function report(e){$('notice').textContent=e.message}
+async function act(name,data={},form=null){
+  if(busy)return;
+  busy=true;$('notice').textContent=name==='bot'?'Verifying bot access…':'';
+  try{await post('/api/setup/'+name,data);if(form)form.reset();$('notice').textContent='';await show()}
+  catch(e){report(e);await show().catch(report)}finally{busy=false}
+}
+document.querySelectorAll('form').forEach(f=>f.onsubmit=e=>{e.preventDefault();act(f.dataset.action,Object.fromEntries(new FormData(f)),f)});
+$('resend').onclick=()=>act('resend');$('finish').onclick=()=>act('finish');$('retry').onclick=()=>act('refresh');
+$('logout').onclick=async()=>{await post('/logout');location.replace('/login')};
+show().catch(report);
+</script></body></html>

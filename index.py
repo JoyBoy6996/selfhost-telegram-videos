@@ -1,0 +1,71 @@
+"""Index MP4 metadata from channel history using a personal Telegram session."""
+
+import argparse
+import asyncio
+from pathlib import Path
+
+from telethon import TelegramClient
+
+from config import ConfigError, load_index_settings
+from db import DEFAULT_DB_PATH, Movie, init, replace_catalogue
+
+MP4_MIME = "video/mp4"
+BATCH_SIZE = 100
+
+
+async def index_channel(client, channel_id: int, db_path: str | Path, *, progress=None) -> int:
+    await init(db_path, channel_id)
+    try:
+        peer = await client.get_input_entity(channel_id)
+    except ValueError:
+        async for dialog in client.iter_dialogs():
+            if dialog.id == channel_id or (dialog.is_channel and dialog.entity.id == channel_id):
+                peer = dialog.input_entity
+                break
+        else:
+            raise ValueError(f"Channel {channel_id} is inaccessible to the indexing session") from None
+    movies = []
+    indexed = 0
+    scanned = 0
+    async with replace_catalogue(db_path) as write_batch:
+        async for message in client.iter_messages(peer):
+            scanned += 1
+            if progress:
+                progress(scanned, indexed + len(movies))
+            file = message.file
+            if not file or file.mime_type != MP4_MIME or not file.size or file.size < 0:
+                continue
+            movies.append(Movie(
+                message.id, file.name or f"Movie {message.id}", file.size, MP4_MIME, message.document.id,
+            ))
+            if len(movies) == BATCH_SIZE:
+                await write_batch(movies)
+                indexed += len(movies)
+                movies.clear()
+        if movies:
+            await write_batch(movies)
+            indexed += len(movies)
+    if progress:
+        progress(scanned, indexed)
+    return indexed
+
+
+async def main(db_path: Path | None) -> None:
+    settings = load_index_settings()
+    session_dir = settings.data_dir / "sessions"
+    session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    async with TelegramClient(
+        str(session_dir / "user"), settings.api_id, settings.api_hash,
+    ) as client:
+        count = await index_channel(client, settings.channel_id, db_path or settings.data_dir / DEFAULT_DB_PATH)
+    print(f"Indexed {count} MP4 messages.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, default=None)
+    args = parser.parse_args()
+    try:
+        asyncio.run(main(args.db))
+    except ConfigError as exc:
+        parser.exit(2, f"Configuration error: {exc}\n")

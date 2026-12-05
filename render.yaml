@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: telegram-library
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.lock
+    startCommand: python app.py
+    healthCheckPath: /healthz
+    disk:
+      name: library-state
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: WEB_USER
+        sync: false
+      - key: WEB_PASSWORD_1
+        sync: false
+      - key: WEB_PASSWORD_2
+        sync: false
+      - key: SETUP_SECRET
+        generateValue: true
+      - key: MAX_STREAMS
+        value: "2"

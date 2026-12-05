@@ -1,0 +1,161 @@
+"""Cookie-authenticated Render application and first-run setup routes."""
+from collections import Counter, deque
+from pathlib import Path
+import time
+
+from aiohttp import web
+from telethon import errors
+
+from app import DATABASE_PATH_KEY, PRIVATE_HEADERS, home, movies
+from onboarding import Wizard
+from stream import stream
+
+STATIC = Path(__file__).resolve().parent / "static"
+COOKIE = "__Host-library"
+
+
+def create_portal(store, wizard=None):
+    wizard = wizard or Wizard(store)
+    attempts = deque()
+    counters = Counter(incomplete_responses=0)
+
+    def result(value, status=200):
+        return web.json_response(value, status=status, headers=PRIVATE_HEADERS)
+
+    @web.middleware
+    async def guard(request, handler):
+        if request.method == "POST":
+            # Cross-origin forms cannot set this header; the service grants no CORS access.
+            if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
+                return result({"error": "Invalid request."}, 403)
+        if request.path not in {"/healthz", "/login"} and not store.valid(request.cookies.get(COOKIE)):
+            if request.path in {"/", "/setup"}:
+                raise web.HTTPFound("/login")
+            return result({"error": "Sign in again."}, 401)
+        return await handler(request)
+
+    app = web.Application(middlewares=[guard], client_max_size=16384)
+    app[DATABASE_PATH_KEY] = wizard.db
+
+    async def login(request):
+        if request.method in {"GET", "HEAD"}:
+            if store.valid(request.cookies.get(COOKIE)):
+                raise web.HTTPFound("/")
+            return web.FileResponse(STATIC / "login.html", headers=PRIVATE_HEADERS)
+        now = time.monotonic()
+        while attempts and attempts[0] <= now - 60:
+            attempts.popleft()
+        if len(attempts) >= 15:
+            return result({"error": "Too many attempts. Try again in a minute."}, 429)
+        attempts.append(now)
+        try:
+            form = await request.json()
+        except ValueError:
+            form = {}
+        if not isinstance(form, dict) or not store.matches(form):
+            return result({"error": "Invalid credentials."}, 401)
+        response = result({"next": "/"})
+        response.set_cookie(COOKIE, store.issue(), secure=True, httponly=True, samesite="Strict", path="/")
+        return response
+
+    async def logout(request):
+        store.logout(request.cookies[COOKIE])
+        response = result({"next": "/login"})
+        response.set_cookie(COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Strict", path="/")
+        return response
+
+    async def root(request):
+        if wizard.state["step"] != "ready":
+            raise web.HTTPFound("/setup")
+        return await home(request)
+
+    async def setup(request):
+        if wizard.state["step"] == "ready":
+            raise web.HTTPFound("/")
+        return web.FileResponse(STATIC / "setup.html", headers=PRIVATE_HEADERS)
+
+    async def status(request):
+        return result(wizard.view())
+
+    async def action(request):
+        name = request.match_info["name"]
+        if wizard.lock.locked():
+            return result({"error": "A setup request is already running."}, 409)
+        async with wizard.lock:
+            step = wizard.view()["step"]
+            permitted = {"account": {"account"}, "code": {"verify", "resend"}, "two_factor": {"verify", "resend"},
+                         "channel": {"channels", "channel"}, "bots": {"bot", "remove", "finish"},
+                         "indexing": {"refresh"}, "ready": {"refresh", "manage_bots"}}
+            if name not in permitted.get(step, set()):
+                return result({"error": "Reload to continue from the current setup step."}, 409)
+            if time.monotonic() < wizard.retry_at:
+                return result({"error": "Telegram requested a wait. Try again later."}, 429)
+            try:
+                form = await request.json()
+                if not isinstance(form, dict) or any(not isinstance(v, str) for v in form.values()):
+                    raise ValueError
+                if name == "resend":
+                    if time.monotonic() - wizard.last_code < 60:
+                        return result({"error": "Wait a minute before requesting a new code."}, 429)
+                    wizard.challenge = None
+                elif name == "channels":
+                    return result({"channels": await wizard.channels()})
+                elif name == "manage_bots":
+                    await wizard.manage_bots()
+                elif name == "remove":
+                    wizard.state["bots"].pop(form["id"], None)
+                    wizard.save()
+                elif name in {"finish", "refresh"}:
+                    if not wizard.state["bots"]:
+                        return result({"error": "Add a verified bot first."}, 400)
+                    if name == "finish":
+                        wizard.save("indexing")
+                    wizard.launch()
+                else:
+                    await getattr(wizard, name)(form)
+                    wizard.error = ""
+            except errors.FloodWaitError as exc:
+                wizard.retry_at = time.monotonic() + exc.seconds
+                return result({"error": f"Telegram requested a wait of {exc.seconds} seconds."}, 429)
+            except (errors.RPCError, ValueError, KeyError, RuntimeError, OSError) as exc:
+                # Third-party exceptions may contain submitted values.
+                if isinstance(exc, errors.AuthKeyUnregisteredError) and name in {"channel", "channels"}:
+                    wizard.save("account")
+                return result({"error": f"Could not complete this step ({type(exc).__name__}). Check the details and retry."}, 400)
+            return result(wizard.view())
+
+    async def library(request):
+        if wizard.state["step"] != "ready":
+            raise web.HTTPConflict(text="Complete setup first.")
+        if request.path == "/api/movies":
+            return await movies(request)
+        if not wizard.pool:
+            raise web.HTTPServiceUnavailable(headers={"Retry-After": "3"})
+        if request.path == "/api/metrics":
+            return result({**wizard.pool.stats(), **counters})
+        return await stream(request, pool=wizard.pool, db_path=wizard.db, counters=counters)
+
+    async def health(request):
+        return web.Response(text="ok")
+
+    async def lifecycle(application):
+        if wizard.state["step"] in {"indexing", "ready"}:
+            wizard.launch(index=wizard.state["step"] == "indexing" or wizard.state.get("refresh_pending", False))
+        try:
+            yield
+        finally:
+            await wizard.close()
+            store.db.close()
+
+    app.cleanup_ctx.append(lifecycle)
+    app.router.add_get("/healthz", health)
+    app.router.add_get("/login", login)
+    app.router.add_post("/login", login)
+    app.router.add_post("/logout", logout)
+    app.router.add_get("/", root)
+    app.router.add_get("/setup", setup)
+    app.router.add_get("/api/status", status)
+    app.router.add_post("/api/setup/{name}", action)
+    for path in ("/api/movies", "/api/metrics", r"/stream/{id:\d+}"):
+        app.router.add_get(path, library)
+    return app

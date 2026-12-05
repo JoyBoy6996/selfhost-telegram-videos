@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private media library</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #141513;
+      --surface: #1e211c;
+      --line: #3e463b;
+      --text: #f2f0e8;
+      --muted: #b9c0b1;
+      --accent: #d8e9aa;
+      font: 1rem/1.5 "Trebuchet MS", sans-serif;
+      background: var(--background);
+      color: var(--text);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 82rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+    h1 {
+      margin: 0 0 1.25rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 1rem;
+      font: 400 clamp(2.25rem, 6vw, 4.5rem)/1 Georgia, serif;
+      letter-spacing: -.04em;
+    }
+    .library {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      align-items: start;
+      gap: clamp(1rem, 3vw, 2.5rem);
+    }
+    video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #090a09;
+      border: 1px solid var(--line);
+    }
+    .player-title { margin: .75rem 0 0; overflow-wrap: anywhere; }
+    .status { margin: .4rem 0 0; color: var(--muted); }
+    .status:empty { margin: 0; }
+    label { display: block; margin-bottom: .5rem; font-weight: bold; }
+    input, button {
+      width: 100%;
+      min-height: 2.75rem;
+      border: 1px solid var(--line);
+      border-radius: .3rem;
+      padding: .6rem .75rem;
+      background: var(--surface);
+      color: inherit;
+      font: inherit;
+    }
+    input::placeholder { color: var(--muted); }
+    ul {
+      list-style: none;
+      padding: .2rem;
+      margin: .75rem -.2rem 0;
+      display: grid;
+      gap: .4rem;
+      max-height: min(32rem, 65vh);
+      overflow: auto;
+    }
+    ul:empty { margin: 0; padding: 0; }
+    button { cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+    button:hover, button[aria-pressed="true"] { border-color: var(--accent); }
+    button[aria-pressed="true"] { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (max-width: 48rem) {
+      .library { grid-template-columns: minmax(0, 1fr); }
+      ul { max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="library-title">Media library</h1>
+    <details><summary>Library options</summary>
+      <button id="refresh" type="button">Refresh catalogue</button>
+      <button id="manage-bots" type="button">Manage bots</button>
+      <button id="logout" type="button">Sign out</button>
+      <p role="status" id="job-status"></p>
+    </details>
+    <div class="library">
+      <section aria-label="Video player">
+        <video id="player" controls playsinline preload="metadata" aria-labelledby="player-title"></video>
+        <p class="player-title" id="player-title" aria-live="polite">Select a title to play</p>
+        <p class="status" id="playback-status" role="status"></p>
+      </section>
+      <section aria-label="Catalogue">
+        <label for="search">Search titles</label>
+        <input id="search" type="search" placeholder="Enter a title" disabled>
+        <p class="status" id="catalogue-status" role="status">Loading catalogue…</p>
+        <ul id="titles" aria-label="Available titles"></ul>
+        <button id="more" type="button" hidden>Load more titles</button>
+      </section>
+    </div>
+  </main>
+  <script>
+    const player = document.querySelector('#player');
+    const playerTitle = document.querySelector('#player-title');
+    const playbackStatus = document.querySelector('#playback-status');
+    const catalogueStatus = document.querySelector('#catalogue-status');
+    const search = document.querySelector('#search');
+    const titles = document.querySelector('#titles');
+    const more = document.querySelector('#more');
+    let movies = [];
+    let requestNumber = 0;
+    let timer;
+    let selectedId = null;
+
+    function selectMovie(movie) {
+      selectedId = movie.id;
+      for (const button of titles.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', button.dataset.id === String(selectedId));
+      }
+      playerTitle.textContent = movie.title;
+      playbackStatus.textContent = '';
+      player.src = '/stream/' + encodeURIComponent(movie.id);
+      player.play().catch(error => {
+        if (selectedId !== movie.id) return;
+        if (error.name === 'NotAllowedError') {
+          playbackStatus.textContent = 'Press play to start the video.';
+        }
+      });
+    }
+
+    function renderTitles() {
+      const items = movies.map(movie => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = movie.title;
+        button.dataset.id = movie.id;
+        button.setAttribute('aria-pressed', movie.id === selectedId);
+        button.addEventListener('click', () => selectMovie(movie));
+        item.append(button);
+        return item;
+      });
+      titles.replaceChildren(...items);
+      catalogueStatus.textContent = movies.length ? '' :
+        (search.value.trim() ? 'No matching titles.' : 'No videos have been indexed yet.');
+    }
+
+    async function loadCatalogue(append = false) {
+      const number = ++requestNumber;
+      const params = new URLSearchParams({q: search.value.trim()});
+      if (append) params.set('before', movies[movies.length - 1].id);
+      more.disabled = true;
+      try {
+        const response = await fetch('/api/movies?' + params);
+        if (!response.ok) throw new Error('Catalogue request failed');
+        const page = await response.json();
+        if (number !== requestNumber) return;
+        movies = append ? movies.concat(page) : page;
+        search.disabled = false;
+        more.hidden = page.length < 200;
+        renderTitles();
+      } catch {
+        if (number === requestNumber) {
+          catalogueStatus.textContent = 'Catalogue unavailable. Reload the page to try again.';
+        }
+      } finally {
+        if (number === requestNumber) more.disabled = false;
+      }
+    }
+
+    more.addEventListener('click', () => loadCatalogue(true));
+    search.addEventListener('input', () => {
+      ++requestNumber;
+      clearTimeout(timer);
+      more.hidden = true;
+      titles.replaceChildren();
+      catalogueStatus.textContent = 'Searching…';
+      timer = setTimeout(loadCatalogue, 180);
+    });
+    player.addEventListener('error', () => {
+      playbackStatus.textContent = 'Playback unavailable. Select the title to retry.';
+    });
+    player.addEventListener('playing', () => {
+      playbackStatus.textContent = '';
+    });
+    let wasRunning = false;
+    async function checkJob() {
+      const response = await fetch('/api/status');
+      if (response.status === 401) { location.replace('/login'); return; }
+      const job = await response.json();
+      if (job.step !== 'ready') { location.replace('/setup'); return; }
+      document.querySelector('#library-title').textContent = job.title || 'Media library';
+      document.querySelector('#job-status').textContent = job.error || (job.running ?
+        job.scanned + ' messages scanned · ' + job.indexed + ' MP4s found' : '');
+      document.querySelector('#refresh').disabled = job.running;
+      if (job.running) setTimeout(() => checkJob().catch(showError), 1000);
+      if (wasRunning && !job.running) await loadCatalogue();
+      wasRunning = job.running;
+    }
+    function showError(error) { document.querySelector('#job-status').textContent = error.message; }
+    async function command(path) {
+      const response = await fetch(path, {method:'POST',headers:{'X-Library-Request':'1',
+        'Content-Type':'application/json'},body:'{}'});
+      if(response.status===401){ location.replace('/login'); return; }
+      if(!response.ok) throw Error((await response.json()).error || 'Request failed');
+    }
+    document.querySelector('#manage-bots').onclick = () => command('/api/setup/manage_bots').then(() => location.replace('/setup')).catch(showError);
+    document.querySelector('#refresh').onclick = () => command('/api/setup/refresh').then(checkJob).catch(showError);
+    document.querySelector('#logout').onclick = () => command('/logout').then(() => location.replace('/login')).catch(showError);
+    loadCatalogue();
+    checkJob().catch(showError);
+
+  </script>
+</body>
+</html>

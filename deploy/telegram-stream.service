@@ -1,0 +1,23 @@
+[Unit]
+Description=Private Telegram streaming library
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=stream
+Group=stream
+WorkingDirectory=/opt/telegram-stream
+Environment=DATA_DIR=/var/lib/telegram-stream
+StateDirectory=telegram-stream
+StateDirectoryMode=0700
+ExecStart=/opt/telegram-stream/.venv/bin/python /opt/telegram-stream/app.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
