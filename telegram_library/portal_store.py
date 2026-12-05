@@ -105,9 +105,12 @@ class PortalStore:
         return token
 
     def valid(self, token):
-        return bool(token and self.db.execute(
+        return bool(token and len(token) == 43 and self.valid_digest(self.digest(token)))
+
+    def valid_digest(self, digest):
+        return bool(self.db.execute(
             "SELECT 1 FROM sessions WHERE token=? AND expires>? AND version=?",
-            (self.digest(token), time.time(), self.version)).fetchone())
+            (digest, time.time(), self.version)).fetchone())
 
     def logout(self, token):
         with self.db:

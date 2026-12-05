@@ -38,9 +38,19 @@ def create_portal(store, wizard=None, *, metadata=None):
     def result(value, status=200):
         return web.json_response(value, status=status, headers=PRIVATE_HEADERS)
 
+    async def security_headers(request, response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+        response.headers.setdefault("Cache-Control", "private, no-store")
+
     @web.middleware
     async def guard(request, handler):
         if request.method == "POST":
+            if request.headers.get("Sec-Fetch-Site") == "cross-site":
+                return result({"error": "Invalid request."}, 403)
             # Cross-origin forms cannot set this header; the service grants no CORS access.
             if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
                 return result({"error": "Invalid request."}, 403)
@@ -54,6 +64,7 @@ def create_portal(store, wizard=None, *, metadata=None):
         return await handler(request)
 
     app = web.Application(middlewares=[guard], client_max_size=16384)
+    app.on_response_prepare.append(security_headers)
     app[DATABASE_PATH_KEY] = wizard.db
 
     async def login(request):
@@ -85,7 +96,10 @@ def create_portal(store, wizard=None, *, metadata=None):
         if not isinstance(form, dict) or not store.matches(form):
             return result({"error": "Invalid credentials."}, 401)
         response = result({"next": "/"})
-        response.set_cookie(COOKIE, store.issue(), secure=True, httponly=True, samesite="Strict", path="/")
+        if store.valid(request.cookies.get(COOKIE)):
+            store.logout(request.cookies[COOKIE])
+            external.clear()
+        response.set_cookie(COOKIE, store.issue(), secure=True, httponly=True, samesite="Strict", path="/", max_age=86400)
         return response
 
     async def logout(request):
@@ -270,7 +284,7 @@ def create_portal(store, wizard=None, *, metadata=None):
         if len(external) >= 32:
             return result({"error": "Too many active external links. Try again later."}, 429)
         token = secrets.token_urlsafe(32)
-        external[hashlib.sha256(token.encode()).digest()] = (int(raw), now + 14400)
+        external[hashlib.sha256(token.encode()).digest()] = (int(raw), now + 14400, store.digest(request.cookies[COOKIE]))
         return result({"path": "/external/" + raw + "/" + token, "expiresIn": 14400})
 
     async def external_stream(request):
@@ -280,6 +294,9 @@ def create_portal(store, wizard=None, *, metadata=None):
             raise web.HTTPNotFound()
         record = external.get(hashlib.sha256(token.encode()).digest())
         if not record or record[0] != int(raw) or record[1] <= time.monotonic():
+            raise web.HTTPNotFound()
+        if not store.valid_digest(record[2]):
+            external.pop(hashlib.sha256(token.encode()).digest(), None)
             raise web.HTTPNotFound()
         return await library(request)
 
