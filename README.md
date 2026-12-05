@@ -36,3 +36,14 @@ The server checks for new posts approximately every five minutes while running a
 Set `OMDB_API_KEY` in the Render service environment to enable movie and series metadata. The key stays on the server. The library uses [OMDb](https://www.omdbapi.com/), an independent IMDb-linked provider. Review the [terms](https://www.omdbapi.com/legal.htm) and [key limits](https://www.omdbapi.com/apikey.aspx) before enabling it. OMDb lists its free key at 1,000 requests per day and its content under CC BY-NC 4.0.
 
 Including the release year or IMDb ID in the filename improves matching. For an ambiguous or incorrect match, set `IMDB_OVERRIDES` to a JSON mapping such as `{"42":"tt0133093"}`, where 42 is the original Telegram message ID. Playback and downloads work with metadata disabled or unavailable.
+
+
+### V4.1 compatibility
+
+Direct playback remains available. For unsupported audio, install FFmpeg locally and run:
+
+```sh
+python -m telegram_library.prepare_video movie.mkv 123 --audio-only
+```
+
+Replace 123 with the original Telegram message ID. Upload the resulting playback-123.mp4 to the same channel and refresh the catalogue. H.264/yuv420p video is copied unchanged, and unsupported audio tracks are converted to stereo AAC. For incompatible video omit --audio-only to allow full conversion. External player links are private bearer URLs, valid for four hours, revocable from the watch page, and invalidated on restart or logout. Avoid sharing or logging them. No live FFmpeg transcoding runs on Render.

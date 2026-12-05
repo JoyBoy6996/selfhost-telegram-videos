@@ -1,5 +1,8 @@
 """Cookie-authenticated Render application and first-run setup routes."""
 import asyncio
+import secrets
+import hashlib
+import shutil
 from collections import Counter, deque, OrderedDict
 from pathlib import Path
 import time
@@ -27,6 +30,9 @@ def create_portal(store, wizard=None, *, metadata=None):
     attempts = deque()
     clients = OrderedDict()
     counters = Counter(incomplete_responses=0)
+    external = {}
+    store.db.execute('CREATE TABLE IF NOT EXISTS playback_progress (media_id INTEGER PRIMARY KEY, position REAL NOT NULL, duration REAL NOT NULL, updated REAL NOT NULL)')
+    store.db.commit()
 
     def result(value, status=200):
         return web.json_response(value, status=status, headers=PRIVATE_HEADERS)
@@ -38,6 +44,8 @@ def create_portal(store, wizard=None, *, metadata=None):
             if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
                 return result({"error": "Invalid request."}, 403)
         public = {"/healthz", "/readyz", "/login", "/cinema/style.css", "/cinema/library.css", "/cinema/spatial.css", "/cinema/spatial.js", "/cinema/motion.js", "/cinema/art/orbit.svg"}
+        if request.path.startswith('/external/') and request.method in {'GET', 'HEAD'}:
+            return await handler(request)
         if request.path not in public and not store.valid(request.cookies.get(COOKIE)):
             if request.path in {"/", "/setup"} or request.path.startswith("/watch/"):
                 raise web.HTTPFound("/login")
@@ -81,6 +89,7 @@ def create_portal(store, wizard=None, *, metadata=None):
 
     async def logout(request):
         store.logout(request.cookies[COOKIE])
+        external.clear()
         response = result({"next": "/login"})
         response.set_cookie(COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Strict", path="/")
         return response
@@ -232,6 +241,45 @@ def create_portal(store, wizard=None, *, metadata=None):
             return result({**wizard.pool.stats(), **counters})
         return await stream(request, pool=wizard.pool, db_path=wizard.db, counters=counters)
 
+    async def external_link(request):
+        raw = request.match_info["id"]
+        if len(raw) > 19 or not 0 < int(raw) < 2**63 or wizard.state["step"] != "ready":
+            raise web.HTTPNotFound()
+        if not await movie_details(wizard.db, int(raw)):
+            raise web.HTTPNotFound()
+        now = time.monotonic()
+        for key, value in list(external.items()):
+            if value[1] <= now:
+                external.pop(key, None)
+        if len(external) >= 32:
+            return result({"error": "Too many active external links. Try again later."}, 429)
+        token = secrets.token_urlsafe(32)
+        external[hashlib.sha256(token.encode()).digest()] = (int(raw), now + 14400)
+        return result({"path": "/external/" + raw + "/" + token, "expiresIn": 14400})
+
+    async def external_stream(request):
+        token = request.match_info["token"]
+        raw = request.match_info["id"]
+        if len(raw) > 19 or len(token) != 43:
+            raise web.HTTPNotFound()
+        record = external.get(hashlib.sha256(token.encode()).digest())
+        if not record or record[0] != int(raw) or record[1] <= time.monotonic():
+            raise web.HTTPNotFound()
+        return await library(request)
+
+    async def revoke_external(request):
+        external.clear()
+        return result({"revoked": True})
+
+    async def compatibility(request):
+        raw = request.match_info["id"]
+        if len(raw) > 19 or not 0 < int(raw) < 2**63 or wizard.state["step"] != "ready":
+            raise web.HTTPNotFound()
+        row = await movie_details(wizard.db, int(raw))
+        if not row:
+            raise web.HTTPNotFound()
+        return result({"prepared": row.get("playback_id"), "mode": "prepared" if row.get("playback_id") else "original"})
+
     async def health(request):
         return web.Response(text="ok")
 
@@ -255,6 +303,10 @@ def create_portal(store, wizard=None, *, metadata=None):
 
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/healthz", health)
+    app.router.add_post(r"/api/external/{id:[0-9]+}", external_link)
+    app.router.add_post("/api/external/revoke", revoke_external)
+    app.router.add_get(r"/external/{id:[0-9]+}/{token:[A-Za-z0-9_-]+}", external_stream)
+    app.router.add_get(r"/api/compatibility/{id:[0-9]+}", compatibility)
     app.router.add_get("/readyz", readiness)
     app.router.add_get("/login", login)
     app.router.add_post("/login", login)
