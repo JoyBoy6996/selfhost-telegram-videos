@@ -25,9 +25,10 @@ class UpstreamUnavailable(ConnectionError):
 class Busy(Exception):
     """The pool cannot admit another stream yet."""
 
-    def __init__(self, retry_after: int):
+    def __init__(self, retry_after: int, *, cooldown=False):
         super().__init__("Bot pool is temporarily unavailable")
         self.retry_after = retry_after
+        self.cooldown = cooldown
 
 
 def bot_sessions(settings: BotSettings, session_dir: Path) -> list[tuple[str, Path]]:
@@ -95,9 +96,9 @@ class Pool:
         worker.failures = min(worker.failures + 1, 7)
         worker.retry_at = self._clock() + min(60, 2 ** (worker.failures - 1))
 
-    def _busy(self, delay):
+    def _busy(self, delay, *, cooldown=False):
         self._rejections += 1
-        return Busy(delay)
+        return Busy(delay, cooldown=cooldown)
 
     async def start(self) -> None:
         if self._clients or self._ready:
@@ -132,7 +133,7 @@ class Pool:
     async def lease(self):
         remaining = self._cooldown_until - self._clock()
         if remaining > 0:
-            raise self._busy(math.ceil(remaining))
+            raise self._busy(math.ceil(remaining), cooldown=True)
         if not self._ready or sum(worker.active for worker in self._workers) >= self._settings.max_streams:
             raise self._busy(5)
         now = self._clock()
@@ -155,7 +156,7 @@ class Pool:
                     self._ready = False
                     raise
                 if self._cooldown_until > self._clock():
-                    raise self._busy(math.ceil(self._cooldown_until - self._clock()))
+                    raise self._busy(math.ceil(self._cooldown_until - self._clock()), cooldown=True)
             yield worker.client, worker.peer
             worker.failures = 0
         except UpstreamUnavailable:

@@ -151,3 +151,24 @@ def test_index_resolves_fresh_session_dialog_or_reports_missing_channel(tmp_path
             await index_channel(client, CHANNEL_ID - 1, tmp_path / "unknown.db")
 
     asyncio.run(run())
+
+
+def test_incremental_scan_keeps_old_files_and_uses_last_seen_message(tmp_path):
+    class IncrementalClient(FakeClient):
+        async def iter_messages(self, channel_id, *, min_id=0):
+            assert min_id == (9 if self.incremental else 0)
+            for message in self.messages:
+                if message.id > min_id:
+                    yield message
+
+    async def run():
+        db = tmp_path / "catalogue.db"
+        client = IncrementalClient([media(4), SimpleNamespace(id=9, file=None)])
+        client.incremental = False
+        await index_channel(client, CHANNEL_ID, db)
+        client.incremental = True
+        client.messages = [media(10)]
+        await index_channel(client, CHANNEL_ID, db, incremental=True)
+        assert [row["id"] for row in await catalogue(db)] == [10, 4]
+
+    asyncio.run(run())

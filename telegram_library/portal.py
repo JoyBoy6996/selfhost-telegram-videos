@@ -1,4 +1,5 @@
 """Cookie-authenticated Render application and first-run setup routes."""
+import asyncio
 from collections import Counter, deque
 from pathlib import Path
 import time
@@ -141,9 +142,12 @@ def create_portal(store, wizard=None):
     async def lifecycle(application):
         if wizard.state["step"] in {"indexing", "ready"}:
             wizard.launch(index=wizard.state["step"] == "indexing" or wizard.state.get("refresh_pending", False))
+        periodic = asyncio.create_task(wizard.auto_index())
         try:
             yield
         finally:
+            periodic.cancel()
+            await asyncio.gather(periodic, return_exceptions=True)
             await wizard.close()
             store.db.close()
 

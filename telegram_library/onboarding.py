@@ -172,16 +172,16 @@ class Wizard:
             await self.pool.close()
             self.pool = None
 
-    def launch(self, index=True):
+    def launch(self, index=True, *, incremental=False):
         if self.job and not self.job.done():
             return
         if index:
             self.state["refresh_pending"] = True
             self.save()
         self.error = ""
-        self.job = asyncio.create_task(self.run(index))
+        self.job = asyncio.create_task(self.run(index, incremental=incremental))
 
-    async def run(self, index):
+    async def run(self, index, *, incremental=False):
         try:
             await self.activate()
         except Exception as exc:
@@ -197,9 +197,14 @@ class Wizard:
             async with self.connected(self.state["user"]) as client:
                 if not await client.is_user_authorized():
                     raise errors.AuthKeyUnregisteredError(None)
-                await index_channel(client, self.state["channel_id"], self.db, progress=progress)
+                await index_channel(client, self.state["channel_id"], self.db, progress=progress, incremental=incremental)
+            if not incremental:
+                self.state["last_full_scan"] = time.time()
             self.state.pop("refresh_pending", None)
             self.save("ready")
+        except errors.FloodWaitError as exc:
+            self.retry_at = max(self.retry_at, time.monotonic() + exc.seconds)
+            self.error = f"Telegram paused indexing for {exc.seconds} seconds."
         except (errors.AuthKeyUnregisteredError, errors.SessionRevokedError):
             await self.pool.close()
             self.pool = None
@@ -207,6 +212,14 @@ class Wizard:
             self.save("account")
         except Exception as exc:
             self.error = f"Indexing stopped ({type(exc).__name__}). Retry the scan."
+
+    async def auto_index(self):
+        while True:
+            await asyncio.sleep(300)
+            if (self.state["step"] == "ready" and not self.lock.locked()
+                    and time.monotonic() >= self.retry_at):
+                recent_full = time.time() - self.state.get("last_full_scan", 0) < 86400
+                self.launch(incremental=recent_full)
 
     async def close(self):
         if self.job:

@@ -25,3 +25,15 @@ python -m pytest -q
 To run the app, copy [.env.example](.env.example) to `.env`, set the three login variables, and generate a stable random `SETUP_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Start it with `python -m telegram_library`. It listens on loopback port 8080 by default. Use a local HTTPS reverse proxy for browser sign-in, which uses a secure cookie.
 
 Tests use simulated Telegram clients and temporary databases. Live Telegram authorization and playback require a configured channel and bot.
+
+## Browser-friendly playback copies
+
+Install FFmpeg and FFprobe on your own machine. Find the original Telegram message ID from the final number in its post link. For example, for message ID 42, run:
+
+```sh
+python -m telegram_library.prepare_video "Film.mkv" 42
+```
+
+Upload the resulting `playback-42.mp4` to the same channel as a file and preserve its filename. The catalogue pairs the copy with message 42 and keeps the original as the download. If several copies exist, the latest is used. The tool copies compatible H.264 video and stereo AAC where possible and converts other streams as needed. It includes the first video and first audio track. Conversion runs on your machine.
+
+The server checks for new posts approximately every five minutes while running and reconciles edits and deletions with a full scan approximately once per day. **Refresh catalogue** starts a full scan on demand.

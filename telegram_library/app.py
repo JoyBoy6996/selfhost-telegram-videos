@@ -23,7 +23,19 @@ async def movies(request: web.Request) -> web.Response:
                 raise ValueError
         except ValueError:
             raise web.HTTPBadRequest(text="Invalid catalogue cursor") from None
-    entries = await catalogue(request.app[DATABASE_PATH_KEY], request.query.get("q", ""), before)
+    kind = request.query.get("kind", "")
+    if kind not in {"", "Movie", "Series"}:
+        raise web.HTTPBadRequest(text="Invalid catalogue filter")
+    saved = request.query.get("saved")
+    if saved is not None:
+        import json
+        values = saved.split(",") if saved else []
+        if any(not value.isascii() or not value.isdecimal() or len(value) > 18 for value in values):
+            raise web.HTTPBadRequest(text="Invalid saved IDs")
+        saved = json.dumps([int(value) for value in values])
+    cinema = request.query.get("view") == "cinema"
+    entries = await catalogue(request.app[DATABASE_PATH_KEY], request.query.get("q", ""), before,
+                              kind=kind, saved=saved, limit=48 if cinema else 200, playback=cinema)
     return web.json_response(entries, headers=PRIVATE_HEADERS)
 
 

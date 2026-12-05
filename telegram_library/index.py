@@ -8,13 +8,13 @@ from mimetypes import guess_type
 from telethon import TelegramClient
 
 from telegram_library.config import ConfigError, load_index_settings
-from telegram_library.db import DEFAULT_DB_PATH, Movie, init, replace_catalogue
+from telegram_library.db import DEFAULT_DB_PATH, Movie, init, replace_catalogue, save_cursor, scan_cursor
 
 BINARY_MIME = "application/octet-stream"
 BATCH_SIZE = 100
 
 
-async def index_channel(client, channel_id: int, db_path: str | Path, *, progress=None) -> int:
+async def index_channel(client, channel_id: int, db_path: str | Path, *, progress=None, incremental=False) -> int:
     await init(db_path, channel_id)
     try:
         peer = await client.get_input_entity(channel_id)
@@ -28,8 +28,12 @@ async def index_channel(client, channel_id: int, db_path: str | Path, *, progres
     movies = []
     indexed = 0
     scanned = 0
-    async with replace_catalogue(db_path) as write_batch:
-        async for message in client.iter_messages(peer):
+    checkpoint = await scan_cursor(db_path) if incremental else None
+    options = {"min_id": checkpoint} if checkpoint is not None else {}
+    newest = checkpoint or 0
+    async with replace_catalogue(db_path, incremental=checkpoint is not None) as write_batch:
+        async for message in client.iter_messages(peer, **options):
+            newest = max(newest, message.id)
             scanned += 1
             if progress:
                 progress(scanned, indexed + len(movies))
@@ -52,6 +56,7 @@ async def index_channel(client, channel_id: int, db_path: str | Path, *, progres
         if movies:
             await write_batch(movies)
             indexed += len(movies)
+    await save_cursor(db_path, newest)
     if progress:
         progress(scanned, indexed)
     return indexed

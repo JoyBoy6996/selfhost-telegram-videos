@@ -140,7 +140,11 @@ async def stream(request: web.Request, *, db_path: Path, pool, counters) -> web.
             raise
         if isinstance(exc, (Busy, FloodWaitError)):
             delay = exc.retry_after if isinstance(exc, Busy) else exc.seconds
-            raise web.HTTPServiceUnavailable(headers={"Retry-After": str(delay)}) from exc
+            state = ("cooldown" if isinstance(exc, FloodWaitError) or getattr(exc, "cooldown", False)
+                     else "busy")
+            raise web.HTTPServiceUnavailable(
+                headers={"Retry-After": str(delay), "X-Stream-State": state},
+            ) from exc
         raise web.HTTPBadGateway() from exc
     finally:
         if response.prepared and remaining:

@@ -417,7 +417,7 @@ def test_indexed_movie_flows_from_player_catalogue_to_range(tmp_path, credential
             async with client.get("/cinema/app.js") as response:
                 assert response.status == 200
                 script = await response.text()
-                assert "api('/api/movies' + cursor)" in script
+                assert "api('/api/movies?' + params)" in script
                 assert "'/stream/'" in script
                 assert "'?download=1'" in script
 
@@ -486,4 +486,29 @@ def test_non_mp4_ranges_and_safe_download_headers(tmp_path, credentials, mime, s
                     "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.custom" if attachment else None
                 )
                 assert response.headers["X-Content-Type-Options"] == "nosniff"
+    asyncio.run(run())
+
+
+def test_cinematic_pages_filter_full_catalogue_and_link_playback_copy(tmp_path, credentials):
+    async def run():
+        async with stream_client(tmp_path, credentials, FakeBot()) as (client, _):
+            async with replace_catalogue(tmp_path / "catalogue.db") as write:
+                await write([
+                    Movie(1, "Only Series S01E02.mkv", 10, "video/x-matroska", 1),
+                    Movie(51, "playback-1.mp4", 12, "video/mp4", 51),
+                    *(Movie(i, f"Movie {i}", 10, "video/mp4", i) for i in range(2, 51)),
+                ])
+            async def page(**params):
+                async with client.get("/api/movies", params={"view": "cinema", **params}) as response:
+                    assert response.status == 200
+                    return await response.json()
+
+            first = await page()
+            assert len(first) == 48 and first[0]["id"] == 50
+            assert [row["id"] for row in await page(before=first[-1]["id"])] == [2, 1]
+            filtered = await page(kind="Series", q="only")
+            assert filtered == [{"id": 1, "title": "Only Series S01E02.mkv", "size": 10,
+                                 "mime": "video/x-matroska", "playback_id": 51}]
+            assert await page(saved="1") == filtered
+            assert await page(saved="") == []
     asyncio.run(run())
