@@ -10,7 +10,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script type="module" src="/cinema/motion.js"></script>
   <script defer src="/cinema/app.js"></script>
-<link rel="stylesheet" href="/cinema/spatial.css"><script defer src="/cinema/spatial.js"></script></head>
+<link rel="stylesheet" href="/cinema/spatial.css"><script defer src="/cinema/spatial.js"></script><link rel="stylesheet" href="/cinema/experience.css?v=7"></head>
 <body class="catalogue-page">
   <canvas id="space" aria-hidden="true"></canvas>
   <header class="library-header">
@@ -51,7 +51,7 @@
         <h2 id="libraryTitle">Explore the library</h2>
         <span id="count"></span>
       </div>
-      <div class="library-filters"><label>Sort<select id="sort"><option value="newest">Recently added</option><option value="oldest">Oldest first</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label><label>Quality<select id="quality"><option value="">Any</option><option>480p</option><option>720p</option><option>1080p</option><option>2160p</option><option>4k</option></select></label><label>Language<select id="language"><option value="">Any</option><option value="telugu">Telugu</option><option value="hindi">Hindi</option><option value="tamil">Tamil</option><option value="english">English</option><option value="malayalam">Malayalam</option><option value="kannada">Kannada</option></select></label><label>Year<input id="year" type="text" inputmode="numeric" maxlength="4" placeholder="Any"></label><button id="resetFilters">Reset filters</button><button id="historyButton">Watch history</button></div><section id="resumeRail" hidden aria-labelledby="resumeHeading"><h3 id="resumeHeading">Continue watching</h3><div id="resumeCards" class="rail-track"></div></section><div id="cards" class="cards"></div>
+      <div class="browse-tools"><details class="filter-sheet"><summary>Filters &amp; sort</summary><div class="library-filters"><label>Sort<select id="sort"><option value="newest">Recently added</option><option value="oldest">Oldest first</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label><label>Quality<select id="quality"><option value="">Any</option><option>480p</option><option>720p</option><option>1080p</option><option>2160p</option><option>4k</option></select></label><label>Language<select id="language"><option value="">Any</option><option value="telugu">Telugu</option><option value="hindi">Hindi</option><option value="tamil">Tamil</option><option value="english">English</option><option value="malayalam">Malayalam</option><option value="kannada">Kannada</option></select></label><label>Year<input id="year" type="text" inputmode="numeric" maxlength="4" placeholder="Any"></label><button id="resetFilters">Reset filters</button></div></details><button id="historyButton">History</button></div><section id="resumeRail" hidden aria-labelledby="resumeHeading"><h3 id="resumeHeading">Continue watching</h3><div id="resumeCards" class="rail-track"></div></section><div id="cards" class="cards"></div>
       <p id="empty" role="status">Loading catalogue…</p>
       <button id="catalogueEnd" type="button" hidden>Load more titles</button>
     </section>
@@ -83,7 +83,7 @@
       <form id="config">
         <button class="primary">Refresh catalogue</button>
         <button type="button" id="manageBots">Manage bots</button>
-        <button type="button" id="logout">Sign out</button><a class="action-link" href="/admin">Admin dashboard</a>
+        <a class="action-link" href="/admin">Admin dashboard <span aria-hidden="true">›</span></a><button type="button" id="logout">Sign out</button>
       </form>
       <button id="metadataCheck" type="button">Check metadata providers</button><p id="metadataStatus" role="status"></p><p id="status" role="status"></p>
     </div>

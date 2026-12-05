@@ -189,7 +189,8 @@ function renderFiles(movie) {
     const row = document.createElement('div');
     row.className = 'variant-row';
     const name = document.createElement('strong');
-    name.textContent = (file.episode != null ? 'Episode ' + file.episode + ' · ' : file.part ? 'Part ' + file.part + ' · ' : '') + file.title;
+    name.textContent = (file.episode != null ? 'Episode ' + file.episode + ' · ' : file.part ? 'Part ' + file.part + ' · ' : '') + ([file.title.match(/(?:\d{3,4}p|4k)/i)?.[0],file.title.match(/(?:telugu|hindi|tamil|english|malayalam|kannada)/i)?.[0],file.title.match(/(?:web[ ._-]?dl|webrip|bluray)/i)?.[0]].filter(Boolean).join(' · ') || 'Original file');
+    name.title = file.title;
     const size = document.createElement('small');
     size.textContent = (file.size / 1048576).toFixed(1) + ' MB';
     const actions = document.createElement('div');
