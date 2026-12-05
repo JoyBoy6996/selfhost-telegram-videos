@@ -152,12 +152,11 @@ def test_player_html_contract():
     elements = []
     Controls().feed(PLAYER_PAGE.read_text())
     controls = {attrs["id"]: (tag, attrs) for tag, attrs in elements if "id" in attrs}
-    assert controls["player"][0] == "video"
-    assert {"controls", "playsinline"} <= controls["player"][1].keys()
-    assert controls["player"][1]["aria-labelledby"] in controls
-    assert controls["search"][1]["type"] == "search"
-    assert any(tag == "label" and attrs.get("for") == "search" for tag, attrs in elements)
-    assert controls["more"][0] == "button"
-    assert controls["titles"][0] == "ul"
-    for key in ("catalogue-status", "playback-status"):
-        assert controls[key][1]["role"] == "status"
+    assert controls["player"][0] == "dialog"
+    assert any(tag == "video" and {"controls", "playsinline"} <= attrs.keys()
+               for tag, attrs in elements)
+    assert controls["search"][1]["aria-label"] == "Search catalogue"
+    assert controls["cards"][1]["class"] == "cards"
+    assert controls["download"][0] == "a"
+    assert controls["status"][1]["role"] == "status"
+    assert all(controls[key][0] == "button" for key in ("heroPlay", "manageBots", "logout"))

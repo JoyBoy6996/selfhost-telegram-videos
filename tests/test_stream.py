@@ -410,10 +410,21 @@ def test_indexed_movie_flows_from_player_catalogue_to_range(tmp_path, credential
                 assert response.content_type == "text/html"
                 assert response.headers["Cache-Control"] == "private, no-store"
                 html = await response.text()
-                assert '<video id="player"' in html
-                assert 'type="search"' in html
-                assert "fetch('/api/movies?'" in html
-                assert "'/stream/'" in html
+                assert '<video controls playsinline>' in html
+                assert 'href="/cinema/style.css"' in html
+                assert 'src="/cinema/app.js"' in html
+
+            async with client.get("/cinema/app.js") as response:
+                assert response.status == 200
+                script = await response.text()
+                assert "api('/api/movies' + cursor)" in script
+                assert "'/stream/'" in script
+                assert "'?download=1'" in script
+
+            for path in ("/cinema/style.css", "/cinema/motion.js", "/cinema/art/orbit.svg"):
+                async with client.get(path) as response:
+                    assert response.status == 200
+                    assert await response.read()
 
             async with client.get("/api/movies") as response:
                 assert response.status == 200

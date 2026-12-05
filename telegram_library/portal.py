@@ -155,6 +155,7 @@ def create_portal(store, wizard=None):
     app.router.add_get("/", root)
     app.router.add_get("/setup", setup)
     app.router.add_get("/api/status", status)
+    app.router.add_static("/cinema/", STATIC / "cinema")
     app.router.add_post("/api/setup/{name}", action)
     for path in ("/api/movies", "/api/metrics", r"/stream/{id:\d+}"):
         app.router.add_get(path, library)
