@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -36,7 +37,13 @@ def prepare(source: Path, message_id: int, destination: Path) -> Path:
     with tempfile.TemporaryDirectory(dir=destination) as temporary:
         prepared = Path(temporary) / output.name
         subprocess.run([*args, "-movflags", "+faststart", str(prepared)], check=True)
-        output.hardlink_to(prepared)
+        with prepared.open("rb") as source_file, output.open("xb") as output_file:
+            try:
+                shutil.copyfileobj(source_file, output_file)
+            except BaseException:
+                output_file.close()
+                output.unlink()
+                raise
     return output
 
 
