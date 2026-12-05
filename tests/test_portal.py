@@ -90,6 +90,9 @@ def test_setup_restart_refresh_and_logout(tmp_path):
                 response = await client.post("/login", headers=headers, json={**creds,key:"wrong"})
                 assert response.status == 401 and COOKIE not in response.cookies
             await signin(client)
+            async with client.get("/watch/55", allow_redirects=False) as response:
+                assert response.status == 302 and response.headers["Location"] == "/setup"
+            assert (await client.get("/api/movie/55")).status == 409
             assert (await client.get("/", allow_redirects=False)).headers["Location"] == "/setup"
             async def step(action, fields):
                 response = await client.post("/api/setup/"+action, json=fields, headers=headers)

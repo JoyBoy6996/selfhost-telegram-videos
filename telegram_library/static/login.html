@@ -1,10 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><style>
-:root{color-scheme:dark;font:16px/1.5 system-ui;background:#141513;color:#f2f0e8}
-main{max-width:34rem;margin:6vh auto;padding:1.5rem}h1{font:normal 2.6rem Georgia,serif}
-label{display:grid;gap:.25rem;margin:.85rem 0}input,button,select{font:inherit;padding:.65rem;border:1px solid #66705d;border-radius:.35rem;background:#20241e;color:inherit;box-sizing:border-box;width:100%}
-button{margin:.45rem 0;cursor:pointer;background:#d8e9aa;color:#172114}button:disabled{opacity:.6}
-[role=status]{white-space:pre-wrap;color:#e8d5a8} [hidden]{display:none!important}
-</style></head><body><main><h1>Sign in</h1><form><label>Username<input name="username" type="text" autocomplete="username" required></label><label>Password 1<input name="password1" type="password" autocomplete="current-password" required></label><label>Password 2<input name="password2" type="password" autocomplete="current-password" required></label><button>Sign in</button></form><p id="notice" role="status"></p></main><script>async function post(path, data={}) {
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><link rel="stylesheet" href="/cinema/style.css"><script type="module" src="/cinema/motion.js"></script></head><body class="auth-page"><canvas id="space" aria-hidden="true"></canvas><main class="auth-shell"><h1>Sign in</h1><form><label>Username<input name="username" type="text" autocomplete="username" required></label><label>Password 1<input name="password1" type="password" autocomplete="current-password" required></label><label>Password 2<input name="password2" type="password" autocomplete="current-password" required></label><button>Sign in</button></form><p id="notice" role="status"></p></main><script>async function post(path, data={}) {
   const response = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json','X-Library-Request':'1'},body:JSON.stringify(data)});
   if(response.status===401 && path!='/login'){location.replace('/login');throw Error('Sign in again.')}
   const value=await response.json();

@@ -71,6 +71,20 @@ async def replace_catalogue(db_path: str | Path, *, incremental=False):
         await connection.commit()
 
 
+async def movie_details(db_path, movie_id):
+    async with _connect(db_path) as connection:
+        async with connection.execute(
+            """SELECT m.id, m.title, m.mime,
+                      (SELECT p.id FROM movies p WHERE p.document_id IS NOT NULL
+                       AND p.mime='video/mp4' AND p.title='playback-' || m.id || '.mp4'
+                       AND p.id > m.id ORDER BY p.id DESC LIMIT 1) AS playback_id
+               FROM movies m WHERE m.id=? AND m.document_id IS NOT NULL""",
+            (movie_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+            return dict(row) if row is not None else None
+
+
 async def get_movie(db_path: str | Path, movie_id: int) -> dict[str, int | str] | None:
     async with _connect(db_path) as connection:
         async with connection.execute(

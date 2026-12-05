@@ -8,6 +8,8 @@ from aiohttp import web
 from telethon import errors
 
 from telegram_library.app import DATABASE_PATH_KEY, PRIVATE_HEADERS, home, movies
+from telegram_library.db import movie_details
+from telegram_library.metadata import Metadata
 from telegram_library.onboarding import Wizard
 from telegram_library.stream import stream
 
@@ -15,8 +17,9 @@ STATIC = Path(__file__).resolve().parent / "static"
 COOKIE = "__Host-library"
 
 
-def create_portal(store, wizard=None):
+def create_portal(store, wizard=None, *, metadata=None):
     wizard = wizard or Wizard(store)
+    metadata = metadata or Metadata(store.omdb_key, store.imdb_overrides)
     attempts = deque()
     counters = Counter(incomplete_responses=0)
 
@@ -29,8 +32,9 @@ def create_portal(store, wizard=None):
             # Cross-origin forms cannot set this header; the service grants no CORS access.
             if request.headers.get("X-Library-Request") != "1" or request.content_type != "application/json":
                 return result({"error": "Invalid request."}, 403)
-        if request.path not in {"/healthz", "/login"} and not store.valid(request.cookies.get(COOKIE)):
-            if request.path in {"/", "/setup"}:
+        public = {"/healthz", "/login", "/cinema/style.css", "/cinema/motion.js", "/cinema/art/orbit.svg"}
+        if request.path not in public and not store.valid(request.cookies.get(COOKIE)):
+            if request.path in {"/", "/setup"} or request.path.startswith("/watch/"):
                 raise web.HTTPFound("/login")
             return result({"error": "Sign in again."}, 401)
         return await handler(request)
@@ -125,6 +129,23 @@ def create_portal(store, wizard=None):
                 return result({"error": f"Could not complete this step ({type(exc).__name__}). Check the details and retry."}, 400)
             return result(wizard.view())
 
+    async def title_details(request):
+        watch = request.path.startswith("/watch/")
+        if wizard.state["step"] != "ready":
+            if watch:
+                raise web.HTTPFound("/setup")
+            raise web.HTTPConflict(text="Complete setup first.")
+        raw_id = request.match_info["id"]
+        if len(raw_id) > 19 or not 0 < int(raw_id) < 2**63:
+            raise web.HTTPNotFound()
+        row = await movie_details(wizard.db, int(raw_id))
+        if row is None:
+            raise web.HTTPNotFound()
+        if watch:
+            return web.FileResponse(STATIC / "watch.html", headers=PRIVATE_HEADERS)
+        row["metadata"] = (await metadata.resolve(row)) if request.query.get("metadata") != "0" else {}
+        return result(row)
+
     async def library(request):
         if wizard.state["step"] != "ready":
             raise web.HTTPConflict(text="Complete setup first.")
@@ -148,6 +169,7 @@ def create_portal(store, wizard=None):
         finally:
             periodic.cancel()
             await asyncio.gather(periodic, return_exceptions=True)
+            await metadata.close()
             await wizard.close()
             store.db.close()
 
@@ -159,6 +181,8 @@ def create_portal(store, wizard=None):
     app.router.add_get("/", root)
     app.router.add_get("/setup", setup)
     app.router.add_get("/api/status", status)
+    app.router.add_get(r"/watch/{id:[0-9]+}", title_details)
+    app.router.add_get(r"/api/movie/{id:[0-9]+}", title_details)
     app.router.add_static("/cinema/", STATIC / "cinema")
     app.router.add_post("/api/setup/{name}", action)
     for path in ("/api/movies", "/api/metrics", r"/stream/{id:\d+}"):

@@ -37,3 +37,9 @@ python -m telegram_library.prepare_video "Film.mkv" 42
 Upload the resulting `playback-42.mp4` to the same channel as a file and preserve its filename. The catalogue pairs the copy with message 42 and keeps the original as the download. If several copies exist, the latest is used. The tool copies compatible H.264 video and stereo AAC where possible and converts other streams as needed. It includes the first video and first audio track. Conversion runs on your machine.
 
 The server checks for new posts approximately every five minutes while running and reconciles edits and deletions with a full scan approximately once per day. **Refresh catalogue** starts a full scan on demand.
+
+## IMDb-linked metadata
+
+Set `OMDB_API_KEY` in the Render service environment to enable movie and series metadata. The key stays on the server. The library uses [OMDb](https://www.omdbapi.com/), an independent IMDb-linked provider. Review the [terms](https://www.omdbapi.com/legal.htm) and [key limits](https://www.omdbapi.com/apikey.aspx) before enabling it. OMDb lists its free key at 1,000 requests per day and its content under CC BY-NC 4.0.
+
+Including the release year or IMDb ID in the filename improves matching. For an ambiguous or incorrect match, set `IMDB_OVERRIDES` to a JSON mapping such as `{"42":"tt0133093"}`, where 42 is the original Telegram message ID. Playback and downloads work with metadata disabled or unavailable.

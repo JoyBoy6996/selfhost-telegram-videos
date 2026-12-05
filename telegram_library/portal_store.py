@@ -10,11 +10,20 @@ import time
 
 from Crypto.Cipher import AES
 from telegram_library.config import DEFAULT_ENV, _required, _values
+from telegram_library.metadata import IMDB
 
 
 class PortalStore:
     def __init__(self, env_file=DEFAULT_ENV, environ=None):
         env = _values(env_file, environ)
+        self.omdb_key = (env.get("OMDB_API_KEY") or "").strip()
+        overrides = json.loads(env.get("IMDB_OVERRIDES") or "{}")
+        if not isinstance(overrides, dict) or any(
+            not key.isascii() or not key.isdecimal() or not isinstance(value, str)
+            or not IMDB.fullmatch(value) for key, value in overrides.items()
+        ):
+            raise ValueError("IMDB_OVERRIDES must map Telegram message IDs to IMDb title IDs")
+        self.imdb_overrides = overrides
         self.credentials = tuple(_required(env, key).encode() for key in
                                  ("WEB_USER", "WEB_PASSWORD_1", "WEB_PASSWORD_2"))
         # Render can generate a long random secret directly in its dashboard.

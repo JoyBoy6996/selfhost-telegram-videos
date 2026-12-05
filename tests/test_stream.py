@@ -410,7 +410,7 @@ def test_indexed_movie_flows_from_player_catalogue_to_range(tmp_path, credential
                 assert response.content_type == "text/html"
                 assert response.headers["Cache-Control"] == "private, no-store"
                 html = await response.text()
-                assert '<video controls playsinline>' in html
+                assert '<dialog id="detail"' in html
                 assert 'href="/cinema/style.css"' in html
                 assert 'src="/cinema/app.js"' in html
 
@@ -511,4 +511,39 @@ def test_cinematic_pages_filter_full_catalogue_and_link_playback_copy(tmp_path, 
                                  "mime": "video/x-matroska", "playback_id": 51}]
             assert await page(saved="1") == filtered
             assert await page(saved="") == []
+    asyncio.run(run())
+
+
+def test_watch_route_reload_and_prepared_copy_identity(tmp_path, credentials):
+    async def run():
+        async with stream_client(tmp_path, credentials, FakeBot(), authenticated=False) as (client, _):
+            path = f"/watch/{MOVIE_ID}"
+            api_path = f"/api/movie/{MOVIE_ID}"
+            async with client.get(path, allow_redirects=False) as response:
+                assert response.status == 302
+                assert response.headers["Location"] == "/login"
+            assert (await client.get(api_path)).status == 401
+            assert (await client.get("/cinema/style.css")).status == 200
+            await login(client, credentials)
+            async with replace_catalogue(tmp_path / "catalogue.db") as write:
+                await write([
+                    Movie(MOVIE_ID, "Original.mkv", len(MEDIA), "video/x-matroska", 99),
+                    Movie(MOVIE_ID + 1, f"playback-{MOVIE_ID}.mp4", 100, "video/mp4", 100),
+                ])
+            for _ in range(2):
+                async with client.get(path) as response:
+                    assert response.status == 200
+                    assert "/cinema/watch.js" in await response.text()
+            async with client.get(api_path) as response:
+                assert await response.json() == {
+                    "id": MOVIE_ID, "title": "Original.mkv", "mime": "video/x-matroska",
+                    "playback_id": MOVIE_ID + 1, "metadata": {},
+                }
+            async with client.get(f"/stream/{MOVIE_ID}?download=1",
+                                  headers={"Range": "bytes=1-3"}) as response:
+                assert response.status == 206
+                assert "Original.mkv" in response.headers["Content-Disposition"]
+                assert await response.read() == MEDIA[1:4]
+            assert (await client.get("/watch/999999")).status == 404
+            assert (await client.get("/api/movie/999999")).status == 404
     asyncio.run(run())

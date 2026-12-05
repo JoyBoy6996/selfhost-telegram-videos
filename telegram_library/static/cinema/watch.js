@@ -1,0 +1,89 @@
+const $ = selector => document.querySelector(selector);
+const video = $('video');
+const id = encodeURIComponent(location.pathname.split('/').pop());
+const endpoint = '/api/movie/' + id;
+let stream = '', position = 0, attempt = 0;
+
+async function titleData(suffix = '') {
+  const response = await fetch(endpoint + suffix);
+  if (response.status === 401) location.replace('/login');
+  if (!response.ok) throw new Error('Title unavailable. Return to the library.');
+  return response.json();
+}
+
+function showMetadata(row) {
+  const metadata = row.metadata || {};
+  $('#title').textContent = metadata.title || row.title;
+  document.title = $('#title').textContent + ' | Telegram Streaming';
+  $('#meta').textContent = [metadata.year, metadata.genre, metadata.runtime,
+    metadata.rating ? 'IMDb ★ ' + metadata.rating : ''].filter(Boolean).join(' · ');
+  $('#plot').textContent = metadata.description || 'No description available.';
+  $('#cast').textContent = metadata.cast ? 'Cast: ' + metadata.cast : '';
+  if (/^https:\/\//i.test(metadata.poster || '')) $('#poster').src = metadata.poster;
+  if (/^tt[0-9]{7,10}$/i.test(metadata.imdbId || '')) {
+    $('#imdb').href = 'https://www.imdb.com/title/' + metadata.imdbId + '/';
+    $('#imdb').hidden = false;
+  }
+}
+
+async function start() {
+  try {
+    const row = await titleData('?metadata=0');
+    showMetadata(row);
+    $('#download').href = '/stream/' + encodeURIComponent(row.id) + '?download=1';
+    $('#download').hidden = false;
+    if (row.playback_id || row.mime.startsWith('video/')) {
+      stream = '/stream/' + encodeURIComponent(row.playback_id || row.id);
+      video.src = stream;
+    } else {
+      $('#status').textContent = 'This file is available for download only.';
+    }
+    titleData().then(showMetadata).catch(() => {});
+  } catch (error) {
+    $('#status').textContent = error.message;
+  }
+}
+
+$('#poster').onerror = () => {
+  $('#poster').onerror = null;
+  $('#poster').src = '/cinema/art/orbit.svg';
+};
+video.ontimeupdate = () => { if (video.currentTime > 0) position = video.currentTime; };
+video.onerror = async () => {
+  if (!stream) return;
+  const request = ++attempt;
+  let message = 'Playback failed. Retry or download the original.';
+  let retryable = true;
+  try {
+    const response = await fetch(stream, {headers: {Range: 'bytes=0-0'}});
+    if (response.status === 401) { location.replace('/login'); return; }
+    if (response.status === 503) {
+      message = (response.headers.get('X-Stream-State') === 'cooldown'
+        ? 'Telegram is throttling streams.' : 'Stream unavailable or busy.')
+        + ' Retry in ' + (response.headers.get('Retry-After') || '5') + ' seconds.';
+    } else if (response.status === 502) {
+      message = 'Telegram did not respond. Retry to continue playback.';
+    } else if ([404, 409].includes(response.status)) {
+      message = 'File changed or removed. Refresh the library.';
+      retryable = false;
+    }
+    await response.body?.cancel();
+  } catch {
+    message = 'The connection was interrupted. Retry to continue playback.';
+  }
+  if (request !== attempt) return;
+  $('#status').textContent = message;
+  $('#retry').hidden = !retryable;
+};
+$('#retry').onclick = () => {
+  ++attempt;
+  const resume = position;
+  $('#status').textContent = '';
+  $('#retry').hidden = true;
+  video.addEventListener('loadedmetadata', () => {
+    if (resume > 0 && resume < video.duration) video.currentTime = resume;
+  }, {once: true});
+  video.load();
+  video.play().catch(() => {});
+};
+start();

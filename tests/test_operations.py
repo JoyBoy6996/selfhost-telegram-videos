@@ -152,9 +152,13 @@ def test_player_html_contract():
     elements = []
     Controls().feed(PLAYER_PAGE.read_text())
     controls = {attrs["id"]: (tag, attrs) for tag, attrs in elements if "id" in attrs}
-    assert controls["player"][0] == "dialog"
+    assert "player" not in controls
+    assert controls["detail"][1]["aria-labelledby"] == "detailTitle"
+    assert controls["detailImdb"][0] == "a"
+    elements.clear()
+    Controls().feed(PLAYER_PAGE.with_name("watch.html").read_text())
     assert any(tag == "video" and {"controls", "playsinline"} <= attrs.keys()
-               for tag, attrs in elements)
+               and "autoplay" not in attrs for tag, attrs in elements)
     assert controls["search"][1]["aria-label"] == "Search catalogue"
     assert controls["cards"][1]["class"] == "cards"
     assert controls["download"][0] == "a"
